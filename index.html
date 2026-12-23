@@ -29,7 +29,7 @@ html,body{margin:0;height:100%;background:#151b1f;overflow:hidden;touch-action:n
 <script src="index.js"></script>
 <script>
 {
-const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":14766744,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":14830200,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
 const status = document.getElementById('status');
 const fail = (why, say = '게임을 켜다가 멈췄어요: ' + why) => {
 	console.error(why);
@@ -47,7 +47,7 @@ async function start() {
 	const data = await fetch('index.pck', {signal: stop.signal}).catch((e) => ({ok: false, status: e.message}));
 	const {ok, status: code} = data;
 	stop.abort();
-	if (!ok) return fail('index.pck ' + code, '새 버전의 게임 데이터를 받지 못했어요(' + code + '). 공개 링크로는 받을 수 없어요. 만든 사람이라면 claude.ai에 로그인했는지 확인해 주세요.');
+	if (!ok) return fail('index.pck ' + code, '새 버전의 게임 데이터를 받지 못했어요(' + code + '). 새로고침해 주세요.');
 	engine.startGame({onProgress: (now, all) => {
 		if (all > 0) document.querySelector('#bar i').style.width = Math.min(100, now / all * 100) + '%';
 	}}).then(() => status.remove(), fail);
