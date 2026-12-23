@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+<title>폐허 위의 문명: 섬</title>
+<meta name="claude:search" content="무너진 문명의 폐허 위에 다음 문명을 세우는 타일 배치 게임. 5×5칸 절벽 섬에 카드를 놓으면 이웃한 땅끼리 반응해 새 땅으로 바뀐다. 적의 침략, 우두머리, 유물, 법령, 눈·모래·불의 대륙이 있다. 도트풍 3D 섬 그림의 덱 빌딩, 퍼즐, 로그라이트 게임.">
+<style>
+html,body{margin:0;height:100%;background:#151b1f;overflow:hidden;touch-action:none}
+#canvas{display:block}#canvas:focus{outline:none}
+#status{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:20px;text-align:center;background:#151b1f;color:#e8d9ae;font:18px/1.5 "Song Myung",AppleMyungjo,Batang,serif;word-break:keep-all}
+#status h1{font-weight:400;font-size:34px;line-height:1.2;margin:0;color:#f0dfb0}#status p{margin:0}
+#bar{width:min(320px,80vw);height:18px;background:#0b0a09;border:3px solid;border-color:#14110e #8d8577 #8d8577 #14110e}
+#bar i{display:block;height:100%;width:0;background:#d9a94a}
+#status a{color:#ffc65a;padding:10px}
+</style>
+<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="status">
+<h1>폐허 위의 문명: 섬</h1>
+<p id="notice">섬을 띄우고 있어요. 처음에는 조금 걸려요.</p>
+<div id="bar"><i></i></div>
+<a id="old" href="classic.html" hidden>옛 버전으로 하기</a>
+</div>
+<script src="index.js"></script>
+<script>
+{
+const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":14766744,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+const status = document.getElementById('status');
+const fail = (why, say = '게임을 켜다가 멈췄어요: ' + why) => {
+	console.error(why);
+	document.getElementById('notice').textContent = say + ' 옛 버전은 할 수 있어요.';
+	document.getElementById('bar').remove();
+	document.getElementById('old').hidden = false;
+};
+const missing = Engine.getMissingFeatures({threads: false});
+if (missing.length) fail(missing.join(', '), '이 브라우저에 필요한 기능이 없어요(' + missing.join(', ') + ').');
+else start();
+
+// 게임 데이터를 받을 수 없는 곳이면 큰 파일을 받기 전에 바로 알린다
+async function start() {
+	const stop = new AbortController();
+	const data = await fetch('index.pck', {signal: stop.signal}).catch((e) => ({ok: false, status: e.message}));
+	const {ok, status: code} = data;
+	stop.abort();
+	if (!ok) return fail('index.pck ' + code, '새 버전의 게임 데이터를 받지 못했어요(' + code + '). 공개 링크로는 받을 수 없어요. 만든 사람이라면 claude.ai에 로그인했는지 확인해 주세요.');
+	engine.startGame({onProgress: (now, all) => {
+		if (all > 0) document.querySelector('#bar i').style.width = Math.min(100, now / all * 100) + '%';
+	}}).then(() => status.remove(), fail);
+}
+}
+</script>
+</body>
+</html>
+
