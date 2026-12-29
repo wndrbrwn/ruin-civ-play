@@ -176,7 +176,7 @@ function meet() { // 규칙의 사람마다 화면의 몸 하나
 }
 
 // ---- 땅: 칸 선 없이 한 장으로 그린다
-let land = null, white = null, roads = null, table = null; const LX = 640, LY = 380, LQ = 1.5; // 땅 그림의 반너비, 반높이, 촘촘함
+let grain = null, land = null, white = null, roads = null, table = null; const LX = 640, LY = 380, LQ = 1.5; // 땅 그림의 반너비, 반높이, 촘촘함
 function noise(x, y) { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), a = table, p = (i & 255) + (j & 255) * 256, q = (i + 1 & 255) + (j & 255) * 256, s = (i & 255) + (j + 1 & 255) * 256, t = (i + 1 & 255) + (j + 1 & 255) * 256; return (a[p] * (1 - u) + a[q] * u) * (1 - v) + (a[s] * (1 - u) + a[t] * u) * v; }
 // 재질 조각을 칸의 기울기에 맞춰 깔고, 재질마다 가리개로 오려 겹친다
 let scrap = null; // 재질을 깔 때 돌려 쓰는 종이 한 장
@@ -187,18 +187,21 @@ function lay(out, name, size, col, mask) {
 }
 function paintLand() {
 	if (!table) { let q = 9; table = new Float32Array(65536).map(() => (q = q * 16807 % 2147483647) / 2147483647); }
-	if (!ready(img.t_grass)) return; const MQ = .6, w = LX * 2 * MQ | 0, h = LY * 2 * MQ | 0, sheet = () => { const o = document.createElement('canvas'); o.width = w; o.height = h; const g = o.getContext('2d'); return {o, g, d: g.createImageData(w, h)}; }, S = {moss: sheet(), rock: sheet(), mud: sheet(), shore: sheet(), water: sheet(), shade: sheet(), fog: sheet(), snow: sheet()}, kind = {grass: 0, forest: 1, mountain: 2, water: 3}, g = (x, y) => { const q = r.at(x, y); return q ? kind[q.g] : -1; };
-	for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+	if (!ready(img.t_grass)) return; const MQ = .6, w = LX * 2 * MQ | 0, h = LY * 2 * MQ | 0, sheet = () => { const o = document.createElement('canvas'); o.width = w; o.height = h; const g = o.getContext('2d'); return {o, g, d: g.createImageData(w, h)}; }, S = {moss: sheet(), rock: sheet(), mud: sheet(), shore: sheet(), water: sheet(), shade: sheet(), fog: sheet(), snow: sheet()}, kind = {grass: 0, forest: 1, mountain: 2, water: 3};
+	// 무늬는 어느 땅이나 같으니 한 번만 센다. 점마다 도는 곳이라 배열을 새로 만들지 않는다
+	if (!grain) { grain = new Float32Array(w * h * 5); for (let py = 0, a = 0; py < h; py++) for (let px = 0; px < w; px++, a += 5) { const sx = px / MQ - LX, sy = py / MQ - LY, u = sx / TW + sy / TH + HOME, v = sy / TH - sx / TW + HOME; if (Math.max(Math.abs(u - HOME), Math.abs(v - HOME)) > 5.9) continue; const n1 = noise(u * 2.3 + 7, v * 2.3), n2 = noise(u * 6.1, v * 6.1 + 40); grain[a] = n1; grain[a + 1] = n2; grain[a + 2] = noise(u * 19, v * 19 + 9); grain[a + 3] = noise(u * 2.3 + 90, v * 2.3 + 50); grain[a + 4] = (n1 - noise(u * 2.3 + 6.8, v * 2.3 - .1)) * 1.3 + (n2 - noise(u * 6.1 - .3, v * 6.1 + 39.8)) * .5; } }
+	const G = 24, OFF = 8, map = new Uint8Array(G * G); for (const q of r.t) map[(q.y + OFF) * G + q.x + OFF] = kind[q.g]; const A = {}; for (const k in S) A[k] = S[k].d.data; const {moss, rock, mud, shore, water, shade, fog, snow: ice} = A, m = [0, 0, 0, 0], B = v => v <= 0 ? 0 : v >= 1 ? 255 : 255 * v;
+	for (let py = 0, a = 0, at = 0; py < h; py++) for (let px = 0; px < w; px++, a += 5, at += 4) {
 		const sx = px / MQ - LX, sy = py / MQ - LY, u = sx / TW + sy / TH + HOME, v = sy / TH - sx / TW + HOME, edge = Math.max(Math.abs(u - HOME), Math.abs(v - HOME)); if (edge > 5.9) continue;
-		const n1 = noise(u * 2.3 + 7, v * 2.3), n2 = noise(u * 6.1, v * 6.1 + 40), n3 = noise(u * 19, v * 19 + 9), uu = u + (n1 - .5) * .5 + (n2 - .5) * .2, vv = v + (noise(u * 2.3 + 90, v * 2.3 + 50) - .5) * .5 + (n3 - .5) * .07;
-		const i = Math.floor(uu), j = Math.floor(vv), f = ease(clamp((uu - i - .22) / .56)), k = ease(clamp((vv - j - .22) / .56)), m = [0, 0, 0, 0]; for (const [x, y, z] of [[i, j, (1 - f) * (1 - k)], [i + 1, j, f * (1 - k)], [i, j + 1, (1 - f) * k], [i + 1, j + 1, f * k]]) { const q = g(x, y); m[q < 0 ? 0 : q] += z; }
-		const at = (py * w + px) * 4, wet = m[3], set = (l, a, R = 0, G = 0, B = 0) => { const p = l.d.data; p[at] = R; p[at + 1] = G; p[at + 2] = B; p[at + 3] = 255 * clamp(a); }, rough = (n2 - .5) * .7 + (n3 - .5) * .5;
-		set(S.moss, (m[1] * 1.5 + (n1 - .56) * 2.4 + rough - .1) * 1.6); set(S.mud, ((.36 - n1) * 3 + rough) * 1.7 * m[0]); set(S.rock, (m[2] - .34 + rough * .5) * 4); set(S.shore, (wet - .27 + rough * .16) * 9);
+		const n1 = grain[a], n2 = grain[a + 1], n3 = grain[a + 2], uu = u + (n1 - .5) * .5 + (n2 - .5) * .2, vv = v + (grain[a + 3] - .5) * .5 + (n3 - .5) * .07;
+		const i = Math.floor(uu), j = Math.floor(vv), f = ease(clamp((uu - i - .22) / .56)), k = ease(clamp((vv - j - .22) / .56)), z = (j + OFF) * G + i + OFF; m[0] = m[1] = m[2] = m[3] = 0; m[map[z]] += (1 - f) * (1 - k); m[map[z + 1]] += f * (1 - k); m[map[z + G]] += (1 - f) * k; m[map[z + G + 1]] += f * k;
+		const wet = m[3], rough = (n2 - .5) * .7 + (n3 - .5) * .5;
+		moss[at + 3] = B((m[1] * 1.5 + (n1 - .56) * 2.4 + rough - .1) * 1.6); mud[at + 3] = B(((.36 - n1) * 3 + rough) * 1.7 * m[0]); rock[at + 3] = B((m[2] - .34 + rough * .5) * 4); shore[at + 3] = B((wet - .27 + rough * .16) * 9);
 		// 물: 얕은 곳은 탁하고 깊은 곳은 검푸르다. 물가에는 옅은 거품
-		const deep = clamp((wet - .47) / .38), q = .9 + n2 * .2, foam = clamp(1 - Math.abs(wet - .482 - (n3 - .5) * .025) / .013) * .42; set(S.water, (wet - .455) * 34, mix(mix(62, 15, deep) * q, 150, foam), mix(mix(70, 30, deep) * q, 158, foam), mix(mix(62, 37, deep) * q, 150, foam)); S.water.d.data[at + 3] *= mix(.62, 1, clamp(deep * 2.4 + foam));
-		const lump = (n1 - noise(u * 2.3 + 6.8, v * 2.3 - .1)) * 1.3 + (n2 - noise(u * 6.1 - .3, v * 6.1 + 39.8)) * .5, dark = clamp(.1 - lump * .8 * (1 - wet) + clamp(edge - 2.8) * .12 + clamp((wet - .3) * 5) * (wet < .46 ? .3 : 0)); set(S.shade, dark * .7, 8, 10, 14);
-		set(S.fog, ease(clamp((5.5 - edge + (n1 - .5) * 1.1 + (n2 - .5) * .4) / 2.3)));
-		set(S.snow, wet > .46 ? .42 + n2 * .4 : .66 + n1 * .5 + (n3 - .5) * .5 - m[1] * .2);
+		if (wet > .455) { const deep = clamp((wet - .47) / .38), q = .9 + n2 * .2, foam = clamp(1 - Math.abs(wet - .482 - (n3 - .5) * .025) / .013) * .42; water[at] = mix(mix(62, 15, deep) * q, 150, foam); water[at + 1] = mix(mix(70, 30, deep) * q, 158, foam); water[at + 2] = mix(mix(62, 37, deep) * q, 150, foam); water[at + 3] = B((wet - .455) * 34); water[at + 3] *= mix(.62, 1, clamp(deep * 2.4 + foam)); }
+		shade[at] = 8; shade[at + 1] = 10; shade[at + 2] = 14; shade[at + 3] = B(clamp(.1 - grain[a + 4] * .8 * (1 - wet) + clamp(edge - 2.8) * .12 + clamp((wet - .3) * 5) * (wet < .46 ? .3 : 0)) * .7);
+		fog[at + 3] = B(ease(clamp((5.5 - edge + (n1 - .5) * 1.1 + (n2 - .5) * .4) / 2.3)));
+		ice[at + 3] = B(wet > .46 ? .42 + n2 * .4 : .66 + n1 * .5 + (n3 - .5) * .5 - m[1] * .2);
 	}
 	for (const k in S) S[k].g.putImageData(S[k].d, 0, 0); const page = () => { const o = document.createElement('canvas'); o.width = LX * 2 * LQ | 0; o.height = LY * 2 * LQ | 0; return o; }, over = (o, l, how = 'source-over') => { const g = o.getContext('2d'); g.globalCompositeOperation = how; g.imageSmoothingQuality = 'high'; g.drawImage(l.o, 0, 0, o.width, o.height); g.globalCompositeOperation = 'source-over'; };
 	land = page(); lay(land, 'grass', 1.7, '#c9dc96'); lay(land, 'moss', 1.9, '#c4d68c', S.moss.o); lay(land, 'mud', 2.1, '#ead0b0', S.mud.o); lay(land, 'rock', 1.8, '#e2e0de', S.rock.o); lay(land, 'shore', 1.5, '#c2b6a2', S.shore.o); over(land, S.water); over(land, S.shade); over(land, S.fog, 'destination-in');
