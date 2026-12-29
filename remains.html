@@ -64,7 +64,7 @@ class Realm {
 	get last() { return DOOM[this.nation].end; }
 	// 껐다 켜도 이어진다. 칸은 번호로 적는다
 	save() { const i = c => c ? this.t.indexOf(c) : -1, man = p => ({...p, at: i(p.at)}); return JSON.stringify({v: 3, level: this.level, nation: this.nation, named: this.named, phase: this.phase, saved: this.saved, turn: this.turn, born: this.born, age: this.age, offer: this.offer, laws: this.laws, shut: this.shut, store: this.store, t: this.t, marks: this.marks, told: this.told, when: this.when, tale: this.tale && {k: this.tale.k, p: this.people.indexOf(this.tale.p)}, people: this.people.map(man), dead: this.dead.map(man)}, (k, v) => k === 'pop' || k === 'swell' ? undefined : v); }
-	static load(text, rnd = Math.random) { const d = JSON.parse(text); if (d.v !== 3) throw new Error('old'); const r = Object.assign(Object.create(Realm.prototype), d, {rnd}), man = p => ({...p, at: r.t[p.at] || null}); delete r.v; r.people = d.people.map(man); r.dead = d.dead.map(man); if (r.tale) r.tale = {k: d.tale.k, p: r.people[d.tale.p] || null}; r.home = r.at(3, 3); return r; }
+	static load(text, rnd = Math.random) { const d = JSON.parse(text); if (!(d.v >= 1 && d.v <= 3)) throw new Error('old'); const r = Object.assign(Object.create(Realm.prototype), {marks: {}, told: [], when: [], tale: null}, d, {rnd}), man = p => ({...p, at: r.t[p.at] || null}); delete r.v; r.people = d.people.map(man); r.dead = d.dead.map(man); if (r.tale) r.tale = {k: d.tale.k, p: r.people[d.tale.p] || null}; r.home = r.at(3, 3); return r; }
 	has(k) { return this.laws.includes(k); }
 	eat() { const n = this.people.length; return this.has('soup') ? Math.ceil(n * 2 / 3) : n; }
 	// 시대: 값을 치르면 두 법이 나오고, 하나를 고르면 다른 하나는 이 나라에서 닫힌다
