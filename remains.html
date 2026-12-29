@@ -3,6 +3,29 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>html,body{margin:0;height:100%;background:#0b0e0f;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}canvas{display:block;margin:auto;touch-action:none}</style>
 </head><body><canvas id="c"></canvas><script>'use strict';
+// 어려운 선택. 한 문장과 두 갈래. show는 단추에 보이는 것, need는 드는 것, go는 벌어지는 일(돌려주는 글은 짧은 소식)
+// mark를 남기면 뒤에, 어떤 것은 200년 뒤에 돌아온다
+const free = r => r.t.filter(c => c.g === 'grass' && !c.b && !c.ruin && !c.wet && r.reach(c) && !r.worker(c)), woody = r => r.t.filter(c => c.b && c.m === 'wood' && c.b !== 'field');
+const TALES = {
+	strangers: {when: r => r.turn > 2, text: 'Two starving strangers stand at the gate.', a: {say: 'Let them in', show: [['folk', 2], ['food', -5]], need: {food: 5}, go: r => { r.birth(); r.birth(); r.marks.kind = 1; return 'They weep and thank you'; }}, b: {say: 'Bar the gate', show: [], go: r => { r.marks.barred = 1; return 'By morning they are gone'; }}},
+	barred: {when: r => r.marks.barred && r.nation > 1, text: 'Two skeletons lie at the old gate. People will not sleep near them.', a: {say: 'Bury them', show: [['stone', -4]], need: {stone: 4}, go: r => { delete r.marks.barred; r.store.food += 6; return 'Bread is left on the grave'; }}, b: {say: 'Drag them to the woods', show: [['food', '?']], go: r => { delete r.marks.barred; const n = Math.min(4, r.store.food); r.store.food -= n; return n ? 'Something followed the smell to the stores' : 'No one looks back'; }}},
+	kind: {when: r => r.marks.kind && r.nation > 1, text: 'A song still tells of a gate that opened. Travellers have followed it here.', a: {say: 'Welcome them', show: [['folk', 1]], go: r => { delete r.marks.kind; r.birth(); return 'The song was true'; }}, b: {say: 'Take their gifts', show: [['food', 8]], go: r => { delete r.marks.kind; r.store.food += 8; return 'They sing it no more'; }}},
+	wolves: {who: r => r.people.filter(p => p.at && p.at.g === 'forest'), text: 'Wolves have $ trapped in the trees.', a: {say: 'Drive them off with fire', show: [['wood', -5]], need: {wood: 5}, go: (r, p) => `${p.name} is home`}, b: {say: 'Close the doors', show: [['skull', 1]], go: (r, p, news) => { r.bury(p, 'taken by wolves', news); return `The howling stops`; }}},
+	fever: {who: r => r.people, text: '$ burns with fever.', a: {say: 'Feed and keep warm', show: [['food', -3], ['wood', -3]], need: {food: 3, wood: 3}, go: (r, p) => `${p.name} will live`}, b: {say: 'Leave it to fate', show: [['skull', '?']], go: (r, p, news) => { if (r.rnd() < .5) { r.bury(p, 'taken by fever', news); return 'The fever wins'; } return `${p.name} wakes, thin but alive`; }}},
+	thief: {who: r => r.people.length > 3 && r.store.food < 12 ? r.people : [], text: '$ was caught stealing bread.', a: {say: 'Forgive', show: [['food', -4]], need: {food: 4}, go: (r, p) => { p.skill = p.skill || 'food'; return `${p.name} works harder than anyone`; }}, b: {say: 'Cast out', show: [['folk', -1], ['food', 3]], go: (r, p) => { r.people.splice(r.people.indexOf(p), 1); p.at = null; r.store.food += 3; r.marks.exile = p.name; return `${p.name} walks into the fog`; }}},
+	exile: {when: r => r.marks.exile && r.nation > 1, text: r => `A mountain clan claims descent from ${r.marks.exile}, whom your people cast out.`, a: {say: 'Ask forgiveness', show: [['food', -6], ['folk', 2]], need: {food: 6}, go: r => { delete r.marks.exile; r.birth('stone'); r.birth(); return 'An old wound closes'; }}, b: {say: 'Send them away', show: [], go: r => { delete r.marks.exile; return 'They go without a word'; }}},
+	trader: {when: r => r.store.wood >= 10 || r.store.stone >= 8, text: 'A trader comes out of the fog with grain.', a: {say: 'Trade wood', show: [['wood', -10], ['food', 9]], need: {wood: 10}, go: r => { r.store.food += 9; return 'A fair trade'; }}, b: {say: 'Trade stone', show: [['stone', -8], ['food', 9]], need: {stone: 8}, go: r => { r.store.food += 9; return 'A fair trade'; }}, c: {say: 'Send them on', show: [], go: () => 'The fog takes them back'}},
+	grave: {when: r => r.nation > 1 && r.dead.length, who: r => r.people, text: r => `$ has found the grave of ${r.dead[0].name}, two hundred years old.`, a: {say: 'Take the stones', show: [['stone', 7]], go: r => { r.store.stone += 7; return 'No one speaks of it'; }}, b: {say: 'Tend the grave', show: [['star', 1]], go: (r, p) => { p.skill = p.skill || 'stone'; return `${p.name} learns the old marks`; }}},
+	jar: {when: r => r.nation > 1 && !r.winter && free(r).length, text: 'A sealed jar of grain, two hundred years old.', a: {say: 'Eat it', show: [['food', 9]], go: r => { r.store.food += 9; return 'It tastes of dust and honey'; }}, b: {say: 'Sow it', show: [['field', 1]], go: r => { const c = free(r)[0]; c.b = 'field'; c.m = 'wood'; c.silt = true; return 'The old grain grows tall'; }}},
+	fire: {when: r => woody(r).length, text: r => `Lightning has struck the ${woody(r)[0].b}.`, a: {say: 'Fight the flames', show: [['skull', '?']], go: (r, p, news) => { if (r.rnd() < .3 && r.people.length > 1) { const q = r.people[r.rnd() * r.people.length | 0]; r.bury(q, 'lost in the fire', news); return `Saved, but not ${q.name}`; } return 'It is saved'; }}, b: {say: 'Let it burn', show: [['house', -1]], go: r => { const c = woody(r)[0]; c.b = c.m = null; return 'Wood is only wood'; }}},
+	twins: {when: r => r.people.length > 3, text: 'Twins are born. There is milk for one.', a: {say: 'Feed them both', show: [['folk', 2], ['food', -8]], need: {food: 8}, go: r => { r.birth(); r.birth(); return 'Both cry through the night'; }}, b: {say: 'Choose one', show: [['folk', 1]], go: r => { r.birth(); return 'No one asks which'; }}},
+	deer: {when: r => r.winter, who: r => r.people, text: '$ has seen a herd out on the ice.', a: {say: 'Send $ alone', show: [['food', 10], ['skull', '?']], go: (r, p, news) => { if (r.rnd() < .3) { r.bury(p, 'lost under the ice', news); return 'The ice did not hold'; } r.store.food += 10; return `${p.name} comes back with meat`; }}, b: {say: 'Stay by the fire', show: [], go: () => 'The herd moves on'}},
+	boat: {when: r => r.nation === 2 && r.wet, who: r => r.people.length > 2 ? r.people : [], text: 'An empty boat drifts by. $ wants to follow the river.', a: {say: 'Break it up', show: [['wood', 10]], go: r => { r.store.wood += 10; return 'Good dry planks'; }}, b: {say: 'Let $ go', show: [['folk', -1]], go: (r, p) => { r.people.splice(r.people.indexOf(p), 1); p.at = null; r.marks.sailed = p.name; return `${p.name} does not look back`; }}},
+	sailed: {when: r => r.marks.sailed && r.nation === 3, text: r => `Ships on the river. They fly the name of ${r.marks.sailed}.`, a: {say: 'Call them ashore', show: [['folk', 3]], go: r => { delete r.marks.sailed; r.birth(); r.birth(); r.birth(); return 'They have come home'; }}, b: {say: 'Ask for supplies', show: [['food', 14], ['wood', 8]], go: r => { delete r.marks.sailed; r.store.food += 14; r.store.wood += 8; return 'They leave it on the shore'; }}},
+};
+const BACK = ['barred', 'kind', 'exile', 'sailed']; // 돌아오는 일은 먼저 나온다
+if (typeof module !== 'undefined') module.exports = {TALES, BACK};
+
 // 규칙만. 시민을 칸에 보내고, 나무나 돌로 짓고, 겨울에 무너지고, 셋을 묻고, 그 폐허에서 다시 선다.
 const N = 7, WINTER = 11, ROCK = 3, CELLAR = 8, GOAL = 8; // GOAL: 겨울 끝에 이만큼 살아야 다시 씨를 뿌린다
 const DOOM = [null, {end: 15, frost: WINTER, flood: 99}, {end: 13, frost: 99, flood: 7}, {end: 16, frost: 10, flood: 5}]; // 나라마다 다른 끝. 셋째에는 둘이 함께 온다
@@ -12,14 +35,15 @@ const BUILD = {field: {wood: 2}, house: {wood: 4, stone: 4}, mill: {wood: 6, sto
 const LAWS = {furrow: ['Deep Furrows', 'Fields give 1 more'], fish: ['Fishers', 'People can fish the water'], axe: ['Long Axes', 'Forests give 1 more'], pick: ['Iron Picks', 'Mountains give 1 more'], mason: ['Master Builders', 'Stone buildings cost 2 less'], elder: ['Old Teachers', 'One turn of work makes a master'], beds: ['Shared Beds', 'Houses hold 1 more'], wool: ['Wool Cloaks', 'Half the wood keeps you warm'], soup: ['Thin Soup', 'Three people eat for two'], birth: ['Open Gates', 'Newcomers cost 3 less food']};
 const AGE = [{food: 5, stone: 3}, {food: 8, stone: 5}];
 const JOIN = 5; // 합칠 때 드는 나무
+if (typeof module !== 'undefined') Object.assign(globalThis, require('./tales.js'));
 const NAMES = [['Aldric', 0], ['Maud', 1], ['Osric', 0], ['Edith', 1], ['Wulf', 0], ['Hild', 1], ['Godric', 0], ['Agnes', 1], ['Cedric', 0], ['Isolde', 1], ['Leofric', 0], ['Rowena', 1], ['Edmund', 0], ['Mildred', 1], ['Oswin', 0], ['Elswyth', 1], ['Bram', 0], ['Ysolt', 1], ['Corwin', 0], ['Avice', 1], ['Hugh', 0], ['Joan', 1], ['Piers', 0], ['Tilda', 1]];
 class Realm {
 	constructor(rnd = Math.random, level = 2) {
-		this.rnd = rnd; this.level = level; this.nation = 1; this.named = rnd() * NAMES.length | 0; this.phase = 'play'; this.dead = []; this.saved = 0; this.map(); this.begin(this.pack(), 3 + this.more);
+		this.rnd = rnd; this.level = level; this.nation = 1; this.named = rnd() * NAMES.length | 0; this.phase = 'play'; this.dead = []; this.saved = 0; this.marks = {}; this.told = []; this.tale = null; this.map(); this.begin(this.pack(), 3 + this.more);
 	}
 	get more() { return HARD[this.level].folk || 0; }
 	pack() { const n = HARD[this.level].gift || 0; return {food: 6 + n, wood: 4 + n, stone: 0}; } // 쉬운 겨울은 짐이 넉넉하다
-	begin(store, folk, masters = [], laws = []) { this.turn = 1; this.age = 0; this.offer = null; this.laws = laws; this.shut = [...laws]; this.store = store; this.people = []; this.born = 0; for (let i = 0; i < folk; i++) this.birth(masters[i]); }
+	begin(store, folk, masters = [], laws = []) { this.turn = 1; this.tale = null; this.when = [3 + (this.rnd() * 2 | 0), 7 + (this.rnd() * 2 | 0), 11 + (this.rnd() * 2 | 0)]; this.age = 0; this.offer = null; this.laws = laws; this.shut = [...laws]; this.store = store; this.people = []; this.born = 0; for (let i = 0; i < folk; i++) this.birth(masters[i]); }
 	birth(skill = null) { const n = NAMES[this.named++ % NAMES.length], p = {name: n[0], woman: n[1], at: null, skill, craft: null, days: 0}; this.people.push(p); return p; }
 	at(x, y) { return x >= 0 && y >= 0 && x < N && y < N ? this.t[y * N + x] : null; }
 	near(c) { return [this.at(c.x + 1, c.y), this.at(c.x, c.y + 1), this.at(c.x - 1, c.y), this.at(c.x, c.y - 1)].filter(Boolean); }
@@ -39,8 +63,8 @@ class Realm {
 	get goal() { return HARD[this.level].goal; }
 	get last() { return DOOM[this.nation].end; }
 	// 껐다 켜도 이어진다. 칸은 번호로 적는다
-	save() { const i = c => c ? this.t.indexOf(c) : -1, man = p => ({...p, at: i(p.at)}); return JSON.stringify({v: 2, level: this.level, nation: this.nation, named: this.named, phase: this.phase, saved: this.saved, turn: this.turn, born: this.born, age: this.age, offer: this.offer, laws: this.laws, shut: this.shut, store: this.store, t: this.t, people: this.people.map(man), dead: this.dead.map(man)}, (k, v) => k === 'pop' || k === 'swell' ? undefined : v); }
-	static load(text, rnd = Math.random) { const d = JSON.parse(text); if (d.v !== 2) throw new Error('old'); const r = Object.assign(Object.create(Realm.prototype), d, {rnd}), man = p => ({...p, at: r.t[p.at] || null}); delete r.v; r.people = d.people.map(man); r.dead = d.dead.map(man); r.home = r.at(3, 3); return r; }
+	save() { const i = c => c ? this.t.indexOf(c) : -1, man = p => ({...p, at: i(p.at)}); return JSON.stringify({v: 3, level: this.level, nation: this.nation, named: this.named, phase: this.phase, saved: this.saved, turn: this.turn, born: this.born, age: this.age, offer: this.offer, laws: this.laws, shut: this.shut, store: this.store, t: this.t, marks: this.marks, told: this.told, when: this.when, tale: this.tale && {k: this.tale.k, p: this.people.indexOf(this.tale.p)}, people: this.people.map(man), dead: this.dead.map(man)}, (k, v) => k === 'pop' || k === 'swell' ? undefined : v); }
+	static load(text, rnd = Math.random) { const d = JSON.parse(text); if (d.v !== 3) throw new Error('old'); const r = Object.assign(Object.create(Realm.prototype), d, {rnd}), man = p => ({...p, at: r.t[p.at] || null}); delete r.v; r.people = d.people.map(man); r.dead = d.dead.map(man); if (r.tale) r.tale = {k: d.tale.k, p: r.people[d.tale.p] || null}; r.home = r.at(3, 3); return r; }
 	has(k) { return this.laws.includes(k); }
 	eat() { const n = this.people.length; return this.has('soup') ? Math.ceil(n * 2 / 3) : n; }
 	// 시대: 값을 치르면 두 법이 나오고, 하나를 고르면 다른 하나는 이 나라에서 닫힌다
@@ -51,6 +75,14 @@ class Realm {
 	sea(c) { return c.g === 'water' || !!c.wet; }
 	// 이번 턴이 끝나면 잠길 칸. 낮은 곳부터 잠기고, 산과 돌 건물은 물을 막는다
 	tide() { if (!this.wet) return []; return this.t.filter(c => !this.sea(c) && c.g !== 'mountain' && c.m !== 'stone' && c !== this.home && this.near(c).some(q => this.sea(q))).sort((a, b) => a.r - b.r).slice(0, HARD[this.level].tide + Math.floor((this.turn - this.flood) / 3)); }
+	// 어려운 선택: 정해 둔 턴에 하나씩, 한 판에 같은 일은 한 번만
+	story() {
+		if (this.phase !== 'play' || !this.when.includes(this.turn)) return; const ok = k => { const t = TALES[k]; return !this.told.includes(k) && (!t.when || t.when(this)) && (!t.who || t.who(this).length); }, back = BACK.filter(ok), l = back.length ? back : Object.keys(TALES).filter(k => !BACK.includes(k) && ok(k)); if (!l.length) return;
+		const k = l[this.rnd() * l.length | 0], t = TALES[k], w = t.who ? t.who(this) : []; this.told.push(k); this.tale = {k, p: w.length ? w[this.rnd() * w.length | 0] : null};
+	}
+	words(s) { return (typeof s === 'function' ? s(this) : s).replace('$', this.tale && this.tale.p ? this.tale.p.name : ''); }
+	ways() { return ['a', 'b', 'c'].filter(k => TALES[this.tale.k][k]).map(k => { const o = TALES[this.tale.k][k]; return {k, ...o, can: Object.entries(o.need || {}).every(([q, n]) => this.store[q] >= n)}; }); }
+	answer(k, news = []) { if (!this.tale) return null; const o = this.ways().find(o => o.k === k); if (!o || !o.can) return null; for (const q in o.need || {}) this.store[q] -= o.need[q]; const p = this.tale.p, out = o.go(this, p, news); this.tale = null; if (!this.people.length) { if (this.nation < 3) this.collapse(news); else this.phase = 'lost'; } return out; }
 	worker(c) { return this.people.find(p => p.at === c); }
 	idle() { return this.people.filter(p => !p.at); }
 	reach(c) { return this.far(c, this.home) <= 2 || this.near(c).some(q => q.b && q.b !== 'field' && q !== this.home); }
@@ -81,7 +113,7 @@ class Realm {
 	lose(how, n, news) { for (let i = 0; i < n && this.people.length; i++) { this.bury(this.people[this.people.length * this.rnd() | 0], how, news); } }
 	bury(p, how, news) { this.people.splice(this.people.indexOf(p), 1); p.at = null; p.how = how; p.nation = this.nation; this.dead.push(p); news.push({e: how, p}); }
 	next() {
-		if (this.phase !== 'play' || this.offer) return []; const news = [], a = this.ahead();
+		if (this.phase !== 'play' || this.offer || this.tale) return []; const news = [], a = this.ahead();
 		for (const p of this.people) { if (!p.at) { p.days = 0; p.craft = null; continue; } const j = this.job(p.at); if (j === 'wake') { const c = p.at; c.b = c.ruin; c.m = 'stone'; c.ruin = null; p.at = null; this.store.food += CELLAR; news.push({e: 'woke', c}); continue; } if (p.craft !== j) { p.craft = j; p.days = 0; } if (++p.days >= (this.has('elder') ? 1 : 3) && p.skill !== j) { p.skill = j; news.push({e: 'master', p, c: p.at}); } }
 		for (const k of ['food', 'wood', 'stone']) this.store[k] = Math.max(0, this.store[k] + a[k]);
 		this.lose('starved', a.starve, news); this.lose('froze', a.freeze, news);
@@ -90,7 +122,7 @@ class Realm {
 		if (this.turn === this.frost) news.push({e: 'winter'});
 		if (!this.people.length) { if (this.nation < 3) this.collapse(news); else this.phase = 'lost'; }
 		else if (this.turn > this.last) { if (this.nation < 3) this.collapse(news); else this.phase = this.people.length >= this.goal ? 'won' : 'lost'; }
-		return news;
+		this.story(); return news;
 	}
 	collapse(news = []) { this.saved = this.people.length; this.phase = 'bury'; news.push({e: 'fall'}); }
 	canLeave() { return this.phase === 'play' && this.nation < 3 && (this.winter || this.wet); }
@@ -111,8 +143,9 @@ const PICS = {"bits1": "data:image/webp;base64,UklGRggHAABXRUJQVlA4WAoAAAAQAAAAH
 const W = 412, TW = 108, TH = TW * .5454, K = TW / 278.5, PANEL = 196, UNIT = 196.9 * K, HOME = 3; let H = 860, scale = 1;
 const cv = document.getElementById('c'), c = cv.getContext('2d');
 const INK = '#ebe0c6', DIM = '#a1967f', GOLD = '#e9b95a', RED = '#e2583f', ICE = '#9cc9dc', JADE = '#79dcc0';
-let r, sel = null, cam = {x: 0, y: 0}, aim = null, fx = [], notes = [], folk = [], clock = 0, busy = 0, shake = 0, hits = [], hint = 0, snow = 0, picks = [], rain = 0, ghosts = [], scene = null, tale = [], shown = {food: 0, wood: 0, stone: 0}, stones = [];
+let r, sel = null, cam = {x: 0, y: 0}, aim = null, fx = [], notes = [], folk = [], clock = 0, busy = 0, shake = 0, hits = [], hint = 0, snow = 0, picks = [], rain = 0, ghosts = [], zoom = 1, zoomTo = 1, night = 1, flying = [], bump = {food: 0, wood: 0, stone: 0}, scene = null, tale = [], shown = {food: 0, wood: 0, stone: 0}, stones = [];
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k, ease = k => k * k * (3 - 2 * k);
+const midY = () => (H - PANEL) / 2 + 34, onScreen = (x, y) => { const [a, b] = place(x, y); return [W / 2 + (a - W / 2) * zoom, midY() + (b - midY()) * zoom]; };
 const place = (x, y) => [(x - y) * TW / 2 - cam.x + W / 2, (x + y - HOME * 2) * TH / 2 - cam.y + (H - PANEL) / 2 + 34], pos = q => place(q.x, q.y);
 const say = (w, col = INK, t = 2.8) => { notes = notes.filter(n => n.w !== w); notes.push({w, col, t}); if (notes.length > 3) notes.shift(); }, tell = w => tale.push([r.nation, r.turn, w]);
 
@@ -121,14 +154,14 @@ const BOOK = 'what-remains', ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 let book = {best: 0, level: 0, hint: 0}; try { book = Object.assign(book, JSON.parse(localStorage.getItem(BOOK) || '{}')); } catch (e) {}
 function keep() { const on = r.phase === 'play' || r.phase === 'bury'; book.game = on && (r.nation > 1 || r.turn > 1 || r.people.some(p => p.at) || r.t.some(q => q.b && q !== r.home)) ? r.save() : null; book.stones = stones; book.hint = hint; try { localStorage.setItem(BOOK, JSON.stringify(book)); } catch (e) {} }
 function title() { try { r = Realm.load(book.game); stones = book.stones || []; } catch (e) { r = new Realm(Math.random, book.level); stones = []; book.game = null; } hint = book.hint; sel = null; folk = []; shown = {...r.store}; paintLand(); meet(); snow = r.winter ? .7 : 0; scene = {k: 'title', t: 0}; }
-function begin(old) { sound('build'); if (old) { scene = null; cam = {x: 0, y: 0}; return; } start(); keep(); }
-function start(q) { r = new Realm(q, book.level); sel = null; fx = []; notes = []; folk = []; tale = []; stones = []; picks = []; scene = null; snow = 0; cam = {x: 0, y: 0}; shown = {...r.store}; paintLand(); meet(); }
+function begin(old) { sound('build'); if (old) { scene = null; zoom = 1.3; zoomTo = 1; cam = {x: 0, y: 0}; return; } start(); keep(); }
+function start(q) { zoom = 1.35; zoomTo = 1; flying = []; r = new Realm(q, book.level); sel = null; fx = []; notes = []; folk = []; tale = []; stones = []; picks = []; scene = null; snow = 0; cam = {x: 0, y: 0}; shown = {...r.store}; paintLand(); meet(); }
 function meet() { // 규칙의 사람마다 화면의 몸 하나
 	folk = folk.filter(f => r.people.includes(f.p)); for (const p of r.people) if (!folk.some(f => f.p === p)) { const a = rnd(0, 6.3); folk.push({p, x: HOME + Math.cos(a) * .62, y: HOME + Math.sin(a) * .62, to: null, do: 'idle', t: rnd(0, 2), face: 1, back: 0, step: rnd(0, 1), load: false, fade: 0}); }
 }
 
 // ---- 땅: 칸 선 없이 한 장으로 그린다
-let land = null, white = null, roads = null, table = null; const LX = 640, LY = 380, LQ = 1.6; // 땅 그림의 반너비, 반높이, 촘촘함
+let land = null, white = null, roads = null, table = null; const LX = 640, LY = 380, LQ = 1.35; // 땅 그림의 반너비, 반높이, 촘촘함
 function noise(x, y) { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), a = table, p = (i & 255) + (j & 255) * 256, q = (i + 1 & 255) + (j & 255) * 256, s = (i & 255) + (j + 1 & 255) * 256, t = (i + 1 & 255) + (j + 1 & 255) * 256; return (a[p] * (1 - u) + a[q] * u) * (1 - v) + (a[s] * (1 - u) + a[t] * u) * v; }
 function paintLand() {
 	if (!table) { let q = 9; table = new Float32Array(65536).map(() => (q = q * 16807 % 2147483647) / 2147483647); }
@@ -156,8 +189,11 @@ function trails() {
 	const yard = q => { const [x, y] = P(q.x, q.y); for (let i = 0; i < 26; i++) { const a = noise(i * 3.3, q.x * 7 + q.y) * 12, d = Math.sqrt(noise(i * 7.7, q.y * 5)) * 44; g.fillStyle = 'rgba(88,70,47,.13)'; g.beginPath(); g.ellipse(x + Math.cos(a) * d, y + Math.sin(a) * d * .55, 15, 8, 0, 0, 7); g.fill(); } };
 	const line = q => { const l = []; for (let i = 0; i <= 22; i++) { const k = i / 22, x = mix(q.x, HOME, ease(clamp(k * 1.35))), y = mix(q.y, HOME, ease(clamp(k * 1.35 - .35))); l.push(P(x + bump(x, y), y + bump(y + 9, x))); } for (const [w, col] of [[15, 'rgba(84,66,44,.22)'], [10, 'rgba(96,77,52,.4)'], [4.5, 'rgba(118,97,68,.35)']]) { g.strokeStyle = col; g.lineWidth = w; g.lineJoin = 'round'; g.beginPath(); for (const p of l) g.lineTo(...p); g.stroke(); } };
 	for (const q of r.t) if (q.silt) { const [x, y] = P(q.x, q.y); for (let i = 0; i < 34; i++) { const a = noise(i * 2.3, q.x * 9 + q.y) * 13, d = Math.sqrt(noise(i * 5.7, q.y * 3 + q.x)) * 46; g.fillStyle = i % 3 ? 'rgba(44,33,22,.2)' : 'rgba(74,86,42,.24)'; g.beginPath(); g.ellipse(x + Math.cos(a) * d, y + Math.sin(a) * d * .55, 15, 8, 0, 0, 7); g.fill(); } }
-	for (const q of r.t) if (q.b || q.ruin) { if (q.b !== 'field') yard(q); if (q.b && q.b !== 'hall') line(q); } roads = R;
+	for (const q of r.t) if (q.b || q.ruin) { if (q.b !== 'field') yard(q); if (q.b && q.b !== 'hall') line(q); } roads = R; roadNo++;
 }
+
+// 땅과 길과 눈을 한 장으로 합쳐 두고, 바뀔 때만 다시 합친다
+let whole = null, wholeKey = '', roadNo = 0; function ground() { const k = Math.round(clamp(snow, 0, 1.4) * 24) + '/' + roadNo; if (k === wholeKey) return whole; whole ||= document.createElement('canvas'); if (whole.width !== land.width) { whole.width = land.width; whole.height = land.height; } wholeKey = k; const g = whole.getContext('2d'); g.globalAlpha = 1; g.clearRect(0, 0, whole.width, whole.height); g.drawImage(land, 0, 0); g.drawImage(roads, 0, 0); if (snow > 0) { g.globalAlpha = clamp(snow); g.drawImage(white, 0, 0); } return whole; }
 
 // ---- 홍수: 온통 물인 그림을 잠긴 칸 모양으로 오려 얹는다
 let deep = null, pool = null, poolKey = ''; const DQ = .8;
@@ -175,25 +211,34 @@ function flood(ox, oy) {
 }
 
 // ---- 소리
-let ac, wind, gale, tune = 0;
+let ac, wind, gale, out, tune = 0, beat = 0, phrase = [], drum = 0;
 function wake() {
 	if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } } if (ac.state === 'suspended') ac.resume();
+	if (!out) { // 돌방 같은 울림
+		const n = ac.sampleRate * 2.4 | 0, b = ac.createBuffer(2, n, ac.sampleRate); for (const ch of [0, 1]) { const d = b.getChannelData(ch); let l = 0; for (let i = 0; i < n; i++) { l = l * .55 + (Math.random() * 2 - 1) * .45; d[i] = l * Math.pow(1 - i / n, 3.2); } } out = ac.createDynamicsCompressor(); out.threshold.value = -16; out.connect(ac.destination); const hall = ac.createConvolver(), wet = ac.createGain(); hall.buffer = b; wet.gain.value = .5; out.room = ac.createGain(); out.room.connect(out); out.room.connect(hall); hall.connect(wet).connect(out); }
 	if (!wind) { const n = ac.sampleRate * 5, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < n; i++) { l = l * .985 + (Math.random() * 2 - 1) * .015; d[i] = l * Math.min(1, i / 9000, (n - i) / 9000); } wind = ac.createBufferSource(); wind.buffer = b; wind.loop = true; gale = ac.createGain(); gale.gain.value = .35; wind.connect(gale).connect(ac.destination); wind.start(); }
 }
-function tone(f, len, vol, type = 'sine', to = f, at = 0, soft = .008) { const t = ac.currentTime + at, o = ac.createOscillator(), v = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + len); v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(vol, t + soft); v.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(v).connect(ac.destination); o.start(t); o.stop(t + len + .02); }
-function dust(len, vol, cut, type = 'lowpass') { const m = ac.sampleRate * len | 0, b = ac.createBuffer(1, m, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < m; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / m, 2.6); const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = b; f.type = type; f.frequency.value = cut; v.gain.value = vol; s.connect(f).connect(v).connect(ac.destination); s.start(); }
+function tone(f, len, vol, type = 'sine', to = f, at = 0, soft = .008) { const t = ac.currentTime + at, o = ac.createOscillator(), v = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + len); v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(vol, t + soft); v.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(v).connect(out.room); o.start(t); o.stop(t + len + .02); }
+function dust(len, vol, cut, type = 'lowpass') { const m = ac.sampleRate * len | 0, b = ac.createBuffer(1, m, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < m; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / m, 2.6); const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = b; f.type = type; f.frequency.value = cut; v.gain.value = vol; s.connect(f).connect(v).connect(out.room); s.start(); }
 const SOUND = {tap: () => tone(420, .05, .04, 'triangle', 300), no: () => tone(140, .12, .09, 'triangle', 110), send: () => { tone(220, .12, .07, 'triangle', 262); dust(.05, .1, 1400); }, build: () => { [0, .11, .22].forEach(a => tone(150, .07, .2, 'sine', 70, a)); dust(.3, .2, 900); }, stone: () => { [0, .13].forEach(a => tone(92, .12, .26, 'sine', 48, a)); dust(.4, .3, 500); }, turn: () => { tone(110, 1.1, .15); tone(277, .8, .045); tone(415, .6, .025); }, coin: () => tone(520 + Math.random() * 160, .1, .025, 'triangle'), wake: () => [0, 3, 7, 12].forEach((k, i) => tone(294 * Math.pow(2, k / 12), .9, .09, 'triangle', undefined, i * .1)), born: () => [0, 4, 7].forEach((k, i) => tone(392 * Math.pow(2, k / 12), .4, .07, 'triangle', undefined, i * .07)), death: () => { tone(98, 2.4, .2); tone(147, 1.8, .06, 'sine', 139); }, fall: () => { dust(2.6, .7, 320); tone(55, 2.8, .4, 'sine', 24); }, join: () => { tone(65, .5, .34, 'sine', 32); dust(.5, .32, 420); [0, 7, 12, 16].forEach((k, i) => tone(196 * Math.pow(2, k / 12), 1.3, .07, 'triangle', undefined, .08 + i * .07)); }, splash: () => { dust(.7, .22, 620); tone(120, .5, .08, 'sine', 60); }, chop: () => { dust(.05, .07, 1100); tone(180, .04, .035, 'sine', 90); }, pick: () => { dust(.03, .05, 3200, 'highpass'); tone(1250, .05, .012, 'triangle', 900); }, horn: () => { tone(98, 1.4, .13, 'sawtooth', 102, 0, .1); tone(147, 1.2, .05, 'sawtooth', 147, .15, .1); }};
 function sound(k) { if (ac && ac.state === 'running' && SOUND[k]) SOUND[k](); }
-function music(dt) { // 드문드문 뜯는 현과 낮은 울림
-	if (!ac || ac.state !== 'running') return; gale.gain.value += ((scene ? 1.8 : r.winter ? .75 + r.cold * .25 : .3 + rain * .8) - gale.gain.value) * dt; tune -= dt; if (tune > 0) return; const l = [0, 2, 3, 5, 7, 9, 10, 12, 14, 15], low = r.winter ? 110 : 146.8, k = l[Math.random() * l.length | 0]; tone(low * 2 * Math.pow(2, k / 12), 1.7, .03, 'triangle', undefined, 0, .005); if (Math.random() < .4) tone(low * Math.pow(2, [0, 7, 3][Math.random() * 3 | 0] / 12), 4, .035, 'sine', undefined, 0, .8); tune = rnd(.5, r.winter ? 2.6 : 1.6);
+// 뜯는 현이 여덟 박 가락을 짓고 조금씩 바꿔 되풀이한다. 재앙이 오면 낮은 북이 따라붙고 가락이 드물어진다
+const MODE = [0, 2, 3, 5, 7, 9, 10, 12, 14, 15];
+function pluck(f, vol) { tone(f, 1.9, vol, 'triangle', f * .998, 0, .004); tone(f * 2, .7, vol * .35, 'sine', f * 2, 0, .003); }
+function music(dt) {
+	if (!ac || ac.state !== 'running' || !out) return; const doom = r.winter || r.wet || scene && scene.k === 'fall'; gale.gain.value += ((scene && scene.k === 'fall' ? 1.8 : r.winter ? .75 + r.cold * .25 : .3 + rain * .8) - gale.gain.value) * dt; tune -= dt; if (tune > 0) return; const low = r.winter ? 110 : r.wet ? 130.8 : 146.8, b = beat++ % 8;
+	if (!b) { const old = phrase; phrase = Array.from({length: 8}, (_, i) => old[i] !== undefined && Math.random() < .7 ? old[i] : i % 2 && Math.random() < .45 ? null : MODE[Math.random() * (i ? 10 : 5) | 0]); if (beat % 64 < 8) phrase = phrase.map((n, i) => i % 2 ? null : n); const root = [0, 0, -5, 3, 0, -2][(beat / 8 | 0) % 6]; tone(low / 2 * Math.pow(2, root / 12), 5, .07, 'sine', undefined, 0, 1); tone(low * Math.pow(2, (root + 7) / 12), 5, .022, 'triangle', undefined, 0, 1.4); }
+	if (phrase[b] !== null && !(doom && b % 2)) pluck(low * 2 * Math.pow(2, phrase[b] / 12), b ? .035 : .05); if (doom && (b === 0 || b === 3 && r.cold > 1)) { tone(62, .5, .2, 'sine', 38); dust(.12, .05, 240); } tune = doom ? .62 : .46;
 }
 
 // ---- 붓
-function fit() { const w = Math.min(innerWidth, innerHeight * .62), k = w / W, d = Math.min(2.5, devicePixelRatio || 1); H = innerHeight / k; cv.style.width = w + 'px'; cv.style.height = innerHeight + 'px'; cv.width = w * d; cv.height = innerHeight * d; scale = k * d; }
+let fine = 1, slow = 0; function pace(ms) { slow += ((ms > 34 ? 1 : 0) - slow) * .04; if (slow > .6 && fine > .5) { fine = Math.max(.5, fine - .2); slow = 0; fit(); } } // 자꾸 느리면 조금씩 덜 촘촘하게
+function fit() { const w = Math.min(innerWidth, innerHeight * .62), k = w / W, d = Math.min(2.5, devicePixelRatio || 1) * fine; H = innerHeight / k; cv.style.width = w + 'px'; cv.style.height = innerHeight + 'px'; cv.width = w * d; cv.height = innerHeight * d; scale = k * d; }
 addEventListener('resize', fit);
 const FONT = "Georgia,'Times New Roman',serif";
 function text(s, x, y, size, col, align = 'center', edge = false, thick = 600) { c.font = `${thick} ${size}px ${FONT}`; c.textAlign = align; c.textBaseline = 'middle'; if (edge) { c.lineWidth = size / 5; c.strokeStyle = 'rgba(7,8,9,.85)'; c.lineJoin = 'round'; c.strokeText(s, x, y); } c.fillStyle = col; c.fillText(s, x, y); return c.measureText(s).width; }
 function lines(s, x, y, w, size, col, align = 'center') { c.font = `600 ${size}px ${FONT}`; const out = ['']; for (const q of s.split(' ')) { const t = (out[out.length - 1] + ' ' + q).trim(); if (c.measureText(t).width > w && out[out.length - 1]) out.push(q); else out[out.length - 1] = t; } out.forEach((l, i) => text(l, x, y + (i - (out.length - 1) / 2) * size * 1.32, size, col, align)); }
+const backs = {}; function back(k, f) { if (!backs[k] || backs[k].h !== H) { const o = document.createElement('canvas'); o.width = 80; o.height = 160; o.h = H; f(o.getContext('2d')); backs[k] = o; } return backs[k]; }
 const ready = i => i && i.complete && i.naturalWidth, dark = {};
 function shadow(k) { if (!dark[k]) { const i = img[k]; if (!ready(i)) return null; const o = document.createElement('canvas'); o.width = 144; o.height = 172; const g = o.getContext('2d'); g.drawImage(i, 0, 0, 144, 172); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#05080a'; g.fillRect(0, 0, 144, 172); dark[k] = o; } return dark[k]; }
 function sprite(k, x, y, z = 1, shade = true, flip = 1) {
@@ -216,6 +261,7 @@ function icon(k, x, y, s) {
 	if (k === 'flake') { c.strokeStyle = ICE; c.lineWidth = 1.7; for (let i = 0; i < 3; i++) { c.rotate(Math.PI / 3); c.beginPath(); c.moveTo(0, -8); c.lineTo(0, 8); c.moveTo(-2.5, -6.5); c.lineTo(0, -4); c.lineTo(2.5, -6.5); c.moveTo(-2.5, 6.5); c.lineTo(0, 4); c.lineTo(2.5, 6.5); c.stroke(); } }
 	if (k === 'sun') { c.fillStyle = '#f0c766'; c.strokeStyle = '#f0c766'; c.beginPath(); c.arc(0, 0, 4, 0, 7); c.fill(); for (let i = 0; i < 8; i++) { c.rotate(Math.PI / 4); c.beginPath(); c.moveTo(0, -6.5); c.lineTo(0, -9); c.stroke(); } }
 	if (k === 'drop') { c.fillStyle = '#5fb0c9'; c.beginPath(); c.moveTo(0, -9); c.quadraticCurveTo(7, 0, 5.5, 4); c.quadraticCurveTo(0, 12, -5.5, 4); c.quadraticCurveTo(-7, 0, 0, -9); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#d3eef5'; c.beginPath(); c.ellipse(-2, 3.5, 1.3, 2.4, .4, 0, 7); c.fill(); }
+	if (k === 'hut') { c.fillStyle = '#8a6a44'; path([-6, 8], [-6, 0], [6, 0], [6, 8]); c.fillStyle = '#5d4730'; path([-9, 1], [0, -8], [9, 1]); }
 	if (k === 'fish') { c.fillStyle = '#a9b9bd'; c.beginPath(); c.moveTo(-9, 0); c.quadraticCurveTo(-3, -6.5, 4, -1); c.lineTo(9, -5); c.lineTo(8, 0); c.lineTo(9, 5); c.lineTo(4, 1); c.quadraticCurveTo(-3, 6.5, -9, 0); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#120f0b'; c.beginPath(); c.arc(-5, -1, 1, 0, 7); c.fill(); }
 	if (k === 'skull') { c.fillStyle = '#d8d2c2'; c.beginPath(); c.arc(0, -2, 6.5, 0, 7); c.fill(); c.fillRect(-3.5, 2, 7, 5); c.fillStyle = '#1a1613'; c.beginPath(); c.arc(-2.6, -2, 1.7, 0, 7); c.arc(2.6, -2, 1.7, 0, 7); c.fill(); c.fillRect(-.6, 3.5, 1.2, 3.5); }
 	if (k === 'star') { c.fillStyle = '#f2cc6c'; c.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, d = i % 2 ? 3.6 : 8.5; c.lineTo(Math.cos(a) * d, Math.sin(a) * d); } c.closePath(); c.fill(); c.stroke(); }
@@ -247,8 +293,8 @@ const flakes = Array.from({length: 150}, () => [Math.random(), Math.random(), Ma
 const key = q => q.b === 'hall' ? 'hall' : q.b === 'field' ? 'field' : q.b ? q.b + (q.m === 'stone' ? '_s' : '_w') : q.ruin ? q.ruin + '_r' : q.g === 'forest' || q.g === 'mountain' ? q.g : q.g === 'grass' && q.r < .75 ? 'bits' + (1 + (q.r * 4 | 0)) : null;
 function ring(q, col, w = 2, z = .92) { const [x, y] = pos(q); c.beginPath(); c.ellipse(x, y, TW / 2 * z * .78, TH / 2 * z * .78, 0, 0, 7); c.strokeStyle = col; c.lineWidth = w; c.stroke(); }
 function world() {
-	const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1c2428'); g.addColorStop(1, '#0c1012'); c.fillStyle = g; c.fillRect(-20, -20, W + 40, H + 40); if (!land) return;
-	const ox = W / 2 - cam.x - LX, oy = (H - PANEL) / 2 + 34 - cam.y - LY; c.drawImage(land, ox, oy, LX * 2, LY * 2); c.drawImage(roads, ox, oy, LX * 2, LY * 2); if (snow > 0) { c.globalAlpha = clamp(snow); c.drawImage(white, ox, oy, LX * 2, LY * 2); c.globalAlpha = 1; }
+	c.drawImage(back('sky', g => { const d = g.createLinearGradient(0, 0, 0, 160); d.addColorStop(0, '#1c2428'); d.addColorStop(1, '#0c1012'); g.fillStyle = d; g.fillRect(0, 0, 80, 160); }), -20, -20, W + 40, H + 40); if (!land) return;
+	const ox = W / 2 - cam.x - LX, oy = (H - PANEL) / 2 + 34 - cam.y - LY; c.drawImage(ground(), ox, oy, LX * 2, LY * 2);
 	flood(ox, oy);
 	for (const q of r.t) if (r.sea(q) && snow < .8) { const [x, y] = pos(q); for (let i = 0; i < 3; i++) { const k = (clock * .13 + i * .37 + q.r) % 1; c.globalAlpha = Math.sin(k * 3.14) * .3 * (1 - snow); c.strokeStyle = '#b8cdd0'; c.lineWidth = 1; const a = x - 24 + i * 19 + k * 9, b = y - 7 + (i * 11 + q.r * 30) % 17; c.beginPath(); c.moveTo(a, b); c.lineTo(a + 9, b); c.stroke(); } c.globalAlpha = 1; }
 	const things = []; for (const q of r.t) { const k = key(q); if (k) things.push([q.x + q.y, () => thing(q, k)]); } for (const g of ghosts) { const k = ease(clamp(g.t)); things.push([mix(g.a.x + g.a.y, g.b.x + g.b.y, k) + .01, () => { const [x, y] = place(mix(g.a.x, g.b.x, k), mix(g.a.y, g.b.y, k)); sprite(g.k, x, y - Math.sin(k * 3.14) * 16, 1); }]); } for (const f of folk) things.push([f.x + f.y + .02, () => { const [x, y] = place(f.x, f.y); c.globalAlpha = f.fade * (scene ? clamp(1 - scene.t / 1.6) : 1); body(f, x, y); c.globalAlpha = 1; if (f.p.skill) icon('star', x, y - 43, 10); }]); for (const s of stones) things.push([s.x + s.y, () => cross(s)]);
@@ -265,10 +311,9 @@ function world() {
 	if (!sel && !scene && r.phase === 'play' && r.store.wood >= JOIN) for (const q of r.t) if (r.pairs(q).length) ring(q, `rgba(255,214,120,${.4 + .35 * Math.sin(clock * 4)})`, 2.4);
 	if (r.phase === 'bury' && !scene) for (const q of r.t) if (q.b && q.b !== 'hall' && !q.great) { const on = picks.some(o => o.c === q); ring(q, on ? '#ffd57a' : `rgba(255,213,122,${.25 + .2 * Math.sin(clock * 4)})`, on ? 3.4 : 1.8); }
 	for (const f of fx) if (f.t >= 0 && (f.w || f.icon)) { const [x, y] = place(f.x, f.y), k = clamp(f.t * 1.3); c.globalAlpha = clamp(2.6 - f.t * 2); if (f.icon && !f.w) { c.globalAlpha *= .8; icon(f.icon, x, y - 34 - 14 * k, 13); } else { text(f.w, x - (f.icon ? 7 : 0), y - 40 - 26 * k, 17, f.col, 'center', true); if (f.icon) icon(f.icon, x + 12, y - 41 - 26 * k, 15); } c.globalAlpha = 1; }
-	for (let i = 0; i < 6; i++) light((i * 157 + clock * (6 + i * 2)) % (W + 360) - 180, 130 + i * 105, 190, .05 + snow * .03, 3);
+	for (let i = 0; i < 4; i++) light((i * 157 + clock * (6 + i * 2)) % (W + 360) - 180, 130 + i * 105, 190, .05 + snow * .03, 3);
 	if (rain > .03) { c.strokeStyle = 'rgba(170,196,204,.34)'; c.lineWidth = 1; c.beginPath(); for (let i = 0; i < 90 * rain; i++) { const p = flakes[i % flakes.length], x = (p[0] * W * 1.3 + clock * 90) % (W + 60) - 30, y = (p[1] * H + clock * (620 + p[2] * 260)) % (H + 40) - 20; c.moveTo(x, y); c.lineTo(x - 3, y + 13 + p[2] * 9); } c.stroke(); }
 	if (snow > .05 || scene && scene.k === 'fall' && r.winter) { const hard = scene ? 3 : 1 + r.cold * .5; c.fillStyle = '#dfe8ef'; flakes.forEach((p, i) => { if (i > flakes.length * clamp(snow * .5 * hard)) return; const s = .6 + p[2] * 1.7, x = ((p[0] * W + clock * (26 + 60 * p[2]) * hard) % (W + 20)) - 10, y = ((p[1] * H + clock * (50 + 90 * p[2]) * (hard * .5 + .5)) % (H + 20)) - 10; c.globalAlpha = .35 + p[2] * .5; c.fillRect(x, y, s * (hard > 2 ? 2.4 : 1), s); }); c.globalAlpha = 1; }
-	const v = c.createRadialGradient(W / 2, H * .4, 170, W / 2, H * .4, H * .62); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(4,6,8,.72)'); c.fillStyle = v; c.fillRect(-20, -20, W + 40, H + 40);
 }
 function thing(q, k) { const [x, y] = pos(q); let z = q.b === 'hall' ? 1.04 + r.age * .07 : q.g === 'mountain' && !q.b ? 1.02 : 1, flip = 1; if (!q.b && !q.ruin) { flip = q.r * 10 % 1 < .5 ? 1 : -1; z *= (q.g === 'forest' ? .74 : .92) + q.r * .14; } if (q.g === 'forest' && folk.some(f => f.do !== 'idle' && f.x + f.y < q.x + q.y && q.x + q.y - f.x - f.y < 1.3 && Math.abs(q.x - q.y - f.x + f.y) < .8)) c.globalAlpha = .5; if (q.pop > 0) { z *= 1 - ease(q.pop) * .35; c.globalAlpha = 1 - q.pop * .5; } if (q.wet) { const w = sunk(k), d = 1 - (q.swell || 0); if (w) { if (d < 1) { c.globalAlpha = 1 - d; sprite(k, x, y + 12 * d, z, false, flip); } c.globalAlpha = d; c.save(); c.translate(x, y + 12 * d); c.scale(flip * z, z); c.drawImage(w, -144 * K, -262.8 * K, 288 * K, 344 * K); c.restore(); } c.globalAlpha = 1; return; } if (q.great) { if (q.b === 'house') for (const [a, b, s] of [[-19, -9, .78], [20, -7, .8], [1, 9, .88]]) sprite(k, x + a * z, y + b * z, z * s, true); else sprite(k, x, y + 4, z * 1.34, true); const g = .5 + .5 * Math.sin(clock * 2 + q.x); c.globalAlpha = .5 + .3 * g; c.strokeStyle = '#e9b95a'; c.lineWidth = 1.6; c.beginPath(); c.ellipse(x, y + 2, 47, 26, 0, 0, 7); c.stroke(); c.globalAlpha = 1; } else sprite(k, x, y, z, k[0] !== 'b' && k !== 'field', flip); c.globalAlpha = 1; if (q.b === 'hearth' || q.b === 'house' || q.b === 'hall') for (let i = 0; i < 3; i++) { const t = (clock * .22 + i / 3 + q.r) % 1; c.globalAlpha = .2 * (1 - t); c.fillStyle = '#aab0b2'; c.beginPath(); c.arc(x + 12 + t * 20, y - 46 - t * 34, 3 + t * 8, 0, 7); c.fill(); } c.globalAlpha = 1; }
 function cross(s) { const [x, y] = place(s.x, s.y); c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(x + 4, y, 7, 2.4, 0, 0, 7); c.fill(); c.save(); c.translate(x, y); c.rotate(s.a); c.fillStyle = s.old ? '#6d7566' : '#8d8f8c'; c.fillRect(-2, -14, 4, 14); c.fillRect(-5.5, -11, 11, 3.6); c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(-2, -14, 1.2, 14); c.restore(); }
@@ -280,17 +325,17 @@ function send(q) { const p = r.send(q); if (!p) { sound('no'); return; } sound('
 function raise(q, o) { if (!r.build(q, o)) { sound('no'); return; } q.pop = 1; burst(q); sound(o.m === 'stone' ? 'stone' : 'build'); shake = o.m === 'stone' ? 4 : 2; sel = null; trails(); if (o.b !== 'field' && !raise.told) { raise.told = 1; say(o.m === 'stone' ? 'Stone will outlive you' : 'Wood will rot when you fall', o.m === 'stone' ? JADE : DIM, 3.4); } if (hint === 2) hint = 3; }
 function fuse(q) { const k = key(q), o = r.join(q); if (!o) { sound('no'); return; } ghosts.push({t: 0, a: o, b: q, k}); sound('stone'); trails(); sel = null; say(`A great ${q.b}. It will never fall`, GOLD, 4); }
 function endTurn() {
-	if (busy > 0 || scene || r.offer || r.phase !== 'play') return; sel = null; if (hint === 1) hint = 2; if (r.turn > 3 || r.nation > 1) hint = 3; sound('turn'); let i = 0;
-	for (const p of r.people) if (p.at) { const j = r.job(p.at), n = r.yield(p.at, p); if (n) { fx.push({t: -i * .06, x: p.at.x, y: p.at.y, w: '+' + n, icon: j, col: '#fff0cc', ding: 1}); i++; } }
-	const news = r.next(); busy = .35 + i * .05;
+	if (busy > 0 || scene || r.offer || r.tale || r.phase !== 'play') return; sel = null; if (hint === 1) hint = 2; if (r.turn > 3 || r.nation > 1) hint = 3; sound('turn'); let i = 0;
+	for (const p of r.people) if (p.at) { const j = r.job(p.at), n = r.yield(p.at, p); if (n) { fx.push({t: -.12 - i * .05, x: p.at.x, y: p.at.y, w: '+' + n, icon: j, col: '#fff0cc'}); const [x, y] = onScreen(p.at.x, p.at.y), at = {food: 26, wood: 116, stone: 206}[j]; for (let m = 0; m < Math.min(3, n); m++) flying.push({t: -.35 - i * .09 - m * .07, k: j, x: x + rnd(-14, 14), y: y - 30 + rnd(-8, 8), tx: at, ty: 64}); i++; } } night = 0;
+	const news = r.next(); busy = .45 + i * .05;
 	for (const e of news) {
 		if (e.e === 'master') { say(`${e.p.name} is now a master ${e.p.skill === 'wood' ? 'woodcutter' : e.p.skill === 'stone' ? 'mason' : 'farmer'}`, GOLD, 3.2); sound('born'); }
 		if (e.e === 'woke') { e.c.pop = 1; burst(e.c, 18); sound('wake'); trails(); say(`The old ${e.c.b} stands again`, JADE, 3); fx.push({t: 0, x: e.c.x, y: e.c.y, w: '+' + CELLAR, icon: 'food', col: JADE}); }
 		if (e.e === 'winter') { say(r.nation === 1 ? 'The long winter begins' : 'The water turns to ice', ICE, 4); sound('horn'); }
 		if (e.e === 'flood') { say('The river is rising', '#8fd0df', 4); sound('horn'); } if (e.e === 'sank') { e.c.swell = 1; sound('splash'); if (e.b) { burst(e.c, 10); say(`The ${e.b} is swept away`, '#8fd0df', 3); } }
-		if (e.e === 'starved' || e.e === 'froze' || e.e === 'drowned') { say(`${e.p.name} ${e.e === 'froze' ? 'froze in the night' : e.e}`, RED, 4); sound('death'); const a = rnd(0, 6.3); stones.push({x: HOME + Math.cos(a) * rnd(.75, 1), y: HOME + Math.sin(a) * rnd(.75, 1), a: rnd(-.12, .12)}); }
+		if (e.e === 'starved' || e.e === 'froze' || e.e === 'drowned') { say(`${e.p.name} ${e.e === 'froze' ? 'froze in the night' : e.e}`, RED, 4); sound('death'); grieve(); }
 	}
-	if (r.phase === 'bury') falling(); if (r.phase === 'won' || r.phase === 'lost') { scene = {k: 'end', t: 0}; sound(r.phase === 'won' ? 'wake' : 'death'); }
+	if (r.tale) tell2.t = 0; if (r.phase === 'bury') falling(); if (r.phase === 'won' || r.phase === 'lost') { scene = {k: 'end', t: 0}; sound(r.phase === 'won' ? 'wake' : 'death'); }
 }
 function falling() { picks = []; sel = null; notes = []; sound('horn'); }
 function seal() { scene = {k: 'fall', t: 0, water: r.nation === 2}; sound('fall'); shake = 14; }
@@ -303,7 +348,7 @@ function upper() {
 	const last = r.last, x0 = 26, w = W - 52, step = w / last, y = 25; c.fillStyle = 'rgba(8,9,10,.72)'; c.beginPath(); c.roundRect(12, 8, W - 24, 34, 8); c.fill();
 	for (let i = 1; i <= last; i++) { const ice = i >= r.frost, sea = !ice && i >= r.flood, x = x0 + (i - .5) * step; c.fillStyle = i < r.turn ? ice ? '#4b626d' : sea ? '#24474b' : '#5a4a2e' : ice ? '#b4d6e4' : sea ? '#3f8f9c' : '#d6a94e'; c.globalAlpha = i < r.turn ? .7 : 1; c.fillRect(x - step / 2 + 1, y - 3, step - 2, 6); c.globalAlpha = 1; if (i === r.frost) icon('flake', x - step / 2, y, 19); if (i === r.flood) icon('drop', x - step / 2, y, 18); if (i === r.turn) { c.fillStyle = '#fff3d2'; c.beginPath(); c.moveTo(x, y + 4); c.lineTo(x - 5, y + 12); c.lineTo(x + 5, y + 12); c.closePath(); c.fill(); } }
 	icon(r.nation < 3 ? 'skull' : 'sun', W - 24, y, 20);
-	const a = r.phase === 'play' ? r.ahead() : {food: 0, wood: 0, stone: 0}, l = ['food', 'wood', 'stone']; l.forEach((k, i) => { const x = 16 + i * 90; c.fillStyle = 'rgba(8,9,10,.62)'; c.beginPath(); c.roundRect(x - 4, 49, 84, 30, 7); c.fill(); icon(k, x + 10, 64, 20); const z = text(Math.round(shown[k]), x + 24, 65, 19, INK, 'left'); const n = a[k]; if (r.phase === 'play') text((n > 0 ? '+' : n < 0 ? '−' : '') + (n ? Math.abs(n) : ''), x + 29 + z, 66, 13, r.store[k] + n < 0 ? '#ff6a4d' : n < 0 ? '#e0a070' : '#a9c98a', 'left'); });
+	const a = r.phase === 'play' ? r.ahead() : {food: 0, wood: 0, stone: 0}, l = ['food', 'wood', 'stone']; l.forEach((k, i) => { const x = 16 + i * 90; c.fillStyle = 'rgba(8,9,10,.62)'; c.beginPath(); c.roundRect(x - 4, 49, 84, 30, 7); c.fill(); icon(k, x + 10, 64, 20 + bump[k] * 9); const z = text(Math.round(shown[k]), x + 24, 65, 19 + bump[k] * 4, bump[k] > .1 ? '#fff0c4' : INK, 'left'); const n = a[k]; if (r.phase === 'play') text((n > 0 ? '+' : n < 0 ? '−' : '') + (n ? Math.abs(n) : ''), x + 29 + z, 66, 13, r.store[k] + n < 0 ? '#ff6a4d' : n < 0 ? '#e0a070' : '#a9c98a', 'left'); });
 	c.fillStyle = 'rgba(8,9,10,.62)'; c.beginPath(); c.roundRect(282, 49, 118, 30, 7); c.fill(); icon('folk', 297, 64, 19); text(`${r.people.length}`, 310, 65, 19, INK, 'left'); text(`/ ${r.room()}`, 326 + (r.people.length > 9 ? 8 : 0), 66, 13, DIM, 'left'); if (r.nation === 3) { icon('sun', 372, 64, 13); text(r.goal, 387, 65, 15, r.people.length >= r.goal ? JADE : '#ff8a66'); }
 }
 function endKey(x, y, w, h) {
@@ -342,6 +387,17 @@ function council(dt = 0) { // 둘 가운데 하나. 다른 하나는 이 나라�
 }
 function decree(k) { if (!r.choose(k)) return; council.t = 0; sound('wake'); burst(r.home, 22); r.home.pop = .7; shake = 5; say(LAWS[k][0], GOLD, 3); }
 function ascend() { if (!r.rise()) { sound('no'); return; } sel = null; council.t = 0; sound('horn'); sound('stone'); }
+// ---- 어려운 선택
+function tell2() {
+	const T = TALES[r.tale.k], p = r.tale.p, l = r.ways(); tell2.t = Math.min(1, (tell2.t || 0) + 1 / 40); const k = ease(tell2.t), h = 62, bh = 212 + l.length * (h + 10), y = Math.max(96, (H - bh) / 2 - 20) + (1 - k) * 40; hits = []; c.fillStyle = `rgba(6,8,9,${k * .74})`; c.fillRect(0, 0, W, H); c.globalAlpha = k; box(18, y, W - 36, bh, 0);
+	const g = c.createLinearGradient(0, y, 0, y + 118); g.addColorStop(0, r.winter ? '#35495a' : r.wet ? '#24454b' : '#4b412e'); g.addColorStop(1, '#1d1b17'); c.fillStyle = g; c.fillRect(20, y + 2, W - 40, 116); light(W / 2, y + 76, 120, .3 * k); c.globalAlpha = k;
+	c.save(); c.beginPath(); c.rect(20, y + 2, W - 40, 116); c.clip(); const [a0, b] = SCENE[r.tale.k], a = r.tale.k === 'fire' && woody(r)[0] ? key(woody(r)[0]) : a0, keep = snow; snow = r.winter ? .8 : 0; if (a) { const n = a[0] === '2' ? 2 : 1, q = a.replace('2', ''); for (let i = 0; i < n; i++) if (q === 'folk') { if (ready(img.people)) c.drawImage(img.people, 4 * 128, (i ? 15 : 7) * 128, 128, 128, W / 2 - 62 + (i - (n - 1) / 2) * 62, y + 2, 124, 124); } else sprite(q, W / 2 + (p ? 52 : 0), y + 92, 1.15, false); }
+	if (p && ready(img.people)) c.drawImage(img.people, 4 * 128, (p.woman ? 15 : 7) * 128, 128, 128, W / 2 - (a ? 128 : 64), y + 0, 128, 128); snow = keep; if (b) icon(b, W / 2 + (a || p ? 66 : 0), y + 74, a || p ? 38 : 66); c.restore(); c.globalAlpha = k;
+	lines(r.words(T.text), W / 2, y + 156, W - 76, 18, INK); l.forEach((o, i) => { const by = y + 200 + i * (h + 10); box(32, by, W - 64, h, o.can ? 3 : 1); c.globalAlpha = k * (o.can ? 1 : .5); const has = o.show.length; text(r.words(o.say), 48, by + h / 2, 18, '#ffe9bd', 'left'); let x = W - 50; for (const [q, n] of o.show.slice().reverse()) { icon(q === 'house' || q === 'field' ? 'hut' : q, x, by + h / 2, 20); x -= 14; const s = n === '?' ? '?' : n > 0 ? q === 'skull' || q === 'star' ? '' : '+' + n : '−' + -n; x -= text(s, x, by + h / 2 + 1, 17, n === '?' || n < 0 || q === 'skull' ? '#ff9a7a' : '#b9d99a', 'right') + 16; } c.globalAlpha = k; if (tell2.t >= 1) button(32, by, W - 64, h, () => decide(o)); }); c.globalAlpha = 1;
+}
+const SCENE = {strangers: ['2folk', null], barred: ['hall_r', 'skull'], kind: ['2folk', null], wolves: ['forest', null], fever: [null, 'fire'], thief: [null, 'food'], exile: ['mountain', null], trader: ['folk', 'food'], grave: ['graves', null], jar: [null, 'food'], fire: ['house_w', 'fire'], twins: ['2folk', null], deer: [null, 'flake'], boat: [null, 'drop'], sailed: ['2folk', 'drop']};
+function decide(o) { if (!o.can) { sound('no'); return; } const news = [], out = r.answer(o.k, news); tell2.t = 0; if (out === null) return; const lost = news.some(e => e.p); sound(lost ? 'death' : 'coin'); if (!lost) sound('build'); for (const e of news) if (e.p) grieve(); say(out, lost ? RED : INK, 4.5); meet(); trails(); if (r.phase === 'bury') falling(); if (r.phase === 'lost') { scene = {k: 'end', t: 0}; } }
+function grieve() { const a = rnd(0, 6.3); stones.push({x: HOME + Math.cos(a) * rnd(.75, 1), y: HOME + Math.sin(a) * rnd(.75, 1), a: rnd(-.12, .12)}); }
 function price(x, w, k, n, can) { const y = H - PANEL + 40 + PANEL - 54 - 25; c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x + 5, y, w - 10, 21); icon(k, x + w / 2 - 10, y + 10, 16); text(n, x + w / 2 + 9, y + 11, 16, can ? '#f3dc9c' : '#d0705c'); }
 function shop(q, o, x, y, w, h) { // 위는 그림과 효과, 아래는 나무 값과 돌 값
 	const m = x + w / 2, s = o.o.find(z => z.m === 'stone'), any = o.o.some(z => z.can); box(x, y, w, h, any ? 0 : 1); c.globalAlpha = any ? 1 : .6; c.save(); c.beginPath(); c.rect(x + 1, y + 1, w - 2, 52); c.clip(); const keep = snow; snow = 0; sprite(o.b === 'field' ? 'field' : o.b + '_w', m, y + 41, .5, false); snow = keep; c.restore();
@@ -366,7 +422,7 @@ function stage() { // 무너지는 장면과 끝
 		c.globalAlpha = 1; return; }
 	if (scene.k === 'fall') {
 		if (t > 1.2 && !scene.fell) { scene.fell = 1; for (const q of r.t) if (q.b && q.b !== 'field') burst(q, 16); shake = 18; sound('fall'); }
-		const a = t < 2.2 ? clamp((t - .6) / 1.6) : t < 6 ? 1 : clamp(1 - (t - 6) / 1.8); if (t > 3 && !scene.risen) { scene.risen = 1; rise(); snow = 0; rain = 0; } const [R0, G0, B0] = scene.water ? [38, 66, 70] : [214, 224, 232]; c.fillStyle = `rgba(${mix(R0, 16, clamp((t - 2.2) / .8)) | 0},${mix(G0, 20, clamp((t - 2.2) / .8)) | 0},${mix(B0, 22, clamp((t - 2.2) / .8)) | 0},${a})`; c.fillRect(0, 0, W, H);
+		const a = t < 2.2 ? clamp((t - .6) / 1.6) : t < 6 ? 1 : clamp(1 - (t - 6) / 1.8); if (t > 3 && !scene.risen) { scene.risen = 1; zoom = 1.3; rise(); snow = 0; rain = 0; } const [R0, G0, B0] = scene.water ? [38, 66, 70] : [214, 224, 232]; c.fillStyle = `rgba(${mix(R0, 16, clamp((t - 2.2) / .8)) | 0},${mix(G0, 20, clamp((t - 2.2) / .8)) | 0},${mix(B0, 22, clamp((t - 2.2) / .8)) | 0},${a})`; c.fillRect(0, 0, W, H);
 		if (t > 3 && t < 6.6) { c.globalAlpha = clamp((t - 3) * 1.2) * clamp((6.6 - t) * 1.6); text('Two hundred years later', W / 2, H * .43, 26, INK); if (t > 4) { c.globalAlpha *= clamp((t - 4) * 1.4); text(r.nation === 3 ? 'The water left rich soil' : 'Your people come home', W / 2, H * .43 + 38, 17, DIM); } c.globalAlpha = 1; }
 		if (t > 7.8) { scene = null; sound('wake'); for (const q of r.t) if (q.b && q.b !== 'hall') { q.pop = .8; burst(q, 14); } say('What you buried is waiting', JADE, 4); say(r.nation === 2 ? 'Now the river will rise' : 'First the water, then the ice', '#8fd0df', 6); keep(); }
 		return; }
@@ -375,30 +431,39 @@ function stage() { // 무너지는 장면과 끝
 	if (scene.next) text(`Winter ${ROMAN[book.best]} is open`, W / 2, y + 366, 17, GOLD); box(106, y + 390, 200, 60, 2); text(scene.next ? 'Go on' : 'Begin again', W / 2, y + 421, 24, '#f7e6bd'); if (t > 1.2) button(106, y + 390, 200, 60, () => { hint = 3; begin(false); });
 }
 function look(q) { return {x: (q.x - q.y) * TW / 2, y: (q.x + q.y - HOME * 2) * TH / 2}; }
-function paint() { c.setTransform(scale, 0, 0, scale, 0, 0); hits = []; c.save(); if (shake > .3) c.translate(rnd(-.5, .5) * shake, rnd(-.5, .5) * shake); world(); c.restore(); if (!scene) { upper(); panel(); if (r.offer) council(); else banner(); } else stage(); }
+// 턴을 넘기면 하루가 저물었다 밝는다
+function dusk() { if (night >= 1) return; const k = Math.sin(night * Math.PI); c.globalCompositeOperation = 'multiply'; c.fillStyle = `rgb(${mix(255, 42, k) | 0},${mix(255, 50, k) | 0},${mix(255, 88, k) | 0})`; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over'; for (const q of r.t) if (q.b && q.b !== 'field') { const [x, y] = onScreen(q.x, q.y); light(x, y - 10 * zoom, (q.b === 'hall' ? 70 : 44) * zoom, k * .55); } }
+function flight() { for (const f of flying) if (f.t > 0) { const k = ease(clamp(f.t)), x = mix(f.x, f.tx, k), y = mix(f.y, f.ty, k) - Math.sin(k * 3.14) * 46; icon(f.k, x, y, mix(24, 17, k)); } }
+function paint() { c.setTransform(scale, 0, 0, scale, 0, 0); hits = []; c.save(); if (shake > .3) c.translate(rnd(-.5, .5) * shake, rnd(-.5, .5) * shake); if (zoom !== 1) { c.translate(W / 2, midY()); c.scale(zoom, zoom); c.translate(-W / 2, -midY()); } world(); c.restore(); dusk();c.drawImage(back('edge', g => { g.scale(80 / W, 160 / H); const d = g.createRadialGradient(W / 2, H * .4, 170, W / 2, H * .4, H * .62); d.addColorStop(0, 'rgba(0,0,0,0)'); d.addColorStop(1, 'rgba(4,6,8,.72)'); g.fillStyle = d; g.fillRect(0, 0, W, H); }), -20, -20, W + 40, H + 40); if (!scene) { upper(); panel(); flight(); if (r.offer) council(); else if (r.tale && busy < -.25) tell2(); else banner(); } else stage(); }
 
 // ---- 손가락
 let hold = null; const at = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
-addEventListener('pointerdown', e => { wake(); const [x, y] = at(e); hold = {x, y, cx: cam.x, cy: cam.y, far: false}; });
-addEventListener('pointermove', e => { if (!hold || scene) return; const [x, y] = at(e); if (Math.hypot(x - hold.x, y - hold.y) > 9) hold.far = true; if (hold.far && hold.y < H - PANEL) { aim = null; cam.x = clamp(hold.cx - x + hold.x, -260, 260); cam.y = clamp(hold.cy - y + hold.y, -130, 170); } });
-addEventListener('pointerup', e => { if (!hold) return; const [x, y] = at(e), far = hold.far; hold = null; if (!far) tap(x, y); }); addEventListener('pointercancel', () => { hold = null; });
+const fingers = new Map(); let pinch = 0;
+addEventListener('pointerdown', e => { wake(); const [x, y] = at(e); fingers.set(e.pointerId, [x, y]); if (fingers.size === 2) { const [a, b] = [...fingers.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]) / zoom; hold = null; return; } hold = {x, y, cx: cam.x, cy: cam.y, far: false}; });
+addEventListener('pointermove', e => { const [x, y] = at(e); if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [x, y]); if (scene) return; if (fingers.size === 2 && pinch) { const [a, b] = [...fingers.values()]; zoom = zoomTo = clamp(Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch, 1, 2.4); return; } if (!hold) return; if (Math.hypot(x - hold.x, y - hold.y) > 9) hold.far = true; if (hold.far && hold.y < H - PANEL) { aim = null; cam.x = clamp(hold.cx - (x - hold.x) / zoom, -260, 260); cam.y = clamp(hold.cy - (y - hold.y) / zoom, -150, 190); } });
+addEventListener('pointerup', e => { const two = fingers.size > 1; fingers.delete(e.pointerId); if (!fingers.size) pinch = 0; if (two || !hold) { hold = null; return; } const [x, y] = at(e), far = hold.far; hold = null; if (!far) tap(x, y); });
+addEventListener('pointercancel', e => { fingers.delete(e.pointerId); hold = null; pinch = 0; });
+addEventListener('wheel', e => { if (!scene) zoom = zoomTo = clamp(zoom * (e.deltaY < 0 ? 1.1 : .91), 1, 2.4); });
 function tap(x, y) {
 	act(x, y); if (!scene) keep(); }
 function act(x, y) {
+	if (r.tale && busy >= -.25 && !scene) return;
 	const b = hits.find(h => x >= h[0] && y >= h[1] && x <= h[0] + h[2] && y <= h[1] + h[3]); if (b) { b[4](); return; } if (y > H - PANEL || scene) return;
-	const u = x - W / 2 + cam.x, v = y - (H - PANEL) / 2 - 34 + cam.y, q = r.at(Math.round(u / TW + v / TH + HOME), Math.round(v / TH - u / TW + HOME)); if (!q) { sel = null; return; }
+	const u = (x - W / 2) / zoom + cam.x, v = (y - midY()) / zoom + cam.y, q = r.at(Math.round(u / TW + v / TH + HOME), Math.round(v / TH - u / TW + HOME)); if (!q) { sel = null; return; }
 	if (r.phase === 'bury') { if (q.b && q.b !== 'hall' && !q.great) grave.pick({c: q}); return; }
-	sound('tap'); if (q === sel && r.job(q) && !r.worker(q) && r.idle().length) { send(q); return; } sel = q; // 같은 곳을 다시 누르면 바로 보낸다
+	if (navigator.vibrate) navigator.vibrate(8); sound('tap'); if (q === sel && r.job(q) && !r.worker(q) && r.idle().length) { send(q); return; } sel = q; // 같은 곳을 다시 누르면 바로 보낸다
 }
 let was = 0;
 function step(dt) {
 	clock += dt; busy -= dt; shake *= Math.pow(.01, dt); if (scene) { scene.t += dt; if (scene.k === 'title') cam = {x: Math.sin(clock * .07) * 60, y: 30 + Math.cos(clock * .05) * 30}; } if (notes.length) { for (const n of notes) n.t -= dt; notes = notes.filter(n => n.t > 0); }
+	night = Math.min(1, night + dt * 1.15); for (const f of flying) { f.t += dt * 1.7; if (f.t >= 1) { bump[f.k] = 1; sound('coin'); } } flying = flying.filter(f => f.t < 1); for (const k in bump) bump[k] *= Math.pow(.004, dt);
+	if (scene && scene.k === 'fall') zoomTo = scene.risen ? 1 : 1.55; else if (scene && scene.k === 'end') zoomTo = 1.25; zoom += (zoomTo - zoom) * Math.min(1, dt * (scene ? .7 : 8)); if (Math.abs(zoom - zoomTo) < .002) zoom = zoomTo;
 	for (const g of ghosts) { g.t += dt * 2.6; if (g.t >= 1) { g.b.pop = 1; burst(g.b, 26); sound('join'); shake = 9; } } ghosts = ghosts.filter(g => g.t < 1);
-	for (const f of fx) { const b = f.t; f.t += dt; if (b < 0 && f.t >= 0 && f.ding) sound('coin'); } fx = fx.filter(f => f.t < 1.4); for (const q of r.t) if (q.swell > 0) q.swell = Math.max(0, q.swell - dt * .8); for (const q of r.t) if (q.pop > 0) q.pop = Math.max(0, q.pop - dt * 2.4); for (const k in shown) shown[k] += (r.store[k] - shown[k]) * Math.min(1, dt * 7);
+	for (const f of fx) { const b = f.t; f.t += dt; if (b < 0 && f.t >= 0 && f.ding) sound('coin'); } fx = fx.filter(f => f.t < 1.4); for (const q of r.t) if (q.swell > 0) q.swell = Math.max(0, q.swell - dt * .8); for (const q of r.t) if (q.pop > 0) q.pop = Math.max(0, q.pop - dt * 2.4); for (const k in shown) if (!flying.some(f => f.k === k && f.t < .8) || r.store[k] < shown[k]) shown[k] += (r.store[k] - shown[k]) * Math.min(1, dt * 7);
 	rain += ((r.wet && r.phase !== 'won' && !(scene && scene.risen) ? scene ? 1.6 : .75 : r.turn === r.flood - 1 ? .3 : 0) - rain) * Math.min(1, dt * .8);
 	const want = scene && scene.k === 'fall' && !scene.risen && r.winter ? 1.2 : r.winter ? .62 + .14 * r.cold + Math.min(.2, (r.turn - r.frost) * .06) : r.turn === r.frost - 1 ? .14 : 0; snow += (want - snow) * Math.min(1, dt * .9);
 	if (aim) { cam.x += (aim.x - cam.x) * Math.min(1, dt * 5); cam.y += (aim.y - cam.y) * Math.min(1, dt * 5); if (Math.hypot(aim.x - cam.x, aim.y - cam.y) < 2) aim = null; } live(dt); music(dt);
 }
-function frame(now) { const dt = Math.min(.05, (now - was) / 1000 || 0); was = now; step(dt); paint(); requestAnimationFrame(frame); }
+function frame(now) { const gap = now - was, dt = Math.min(.05, gap / 1000 || 0); was = now; if (gap < 400) pace(gap); step(dt); paint(); requestAnimationFrame(frame); }
 fit(); title(); requestAnimationFrame(frame);
 </script></body></html>
