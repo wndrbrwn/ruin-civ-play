@@ -315,6 +315,7 @@ function world() {
 	for (const q of r.t) { const [x, y] = pos(q); if (q.b && q.b !== 'field' && !(scene && scene.fell)) light(x + 2, y - 8, q.b === 'hearth' ? q.great ? 105 : 62 : q.great ? 60 : q.b === 'hall' ? 58 : 38, (.24 + snow * .3 + (q.b === 'hearth' ? .16 : 0)) * (.9 + .1 * Math.sin(clock * 7 + q.x * 3 + q.y * 5))); if (q.ruin && r.phase === 'play') light(x, y - 10, 36, .2 + .12 * Math.sin(clock * 2 + q.x), 2); }
 	if (r.site && r.work > 1 && !(scene && scene.fell)) { const [x, y] = pos(r.site); light(x, y - 26, r.work > 2 ? 92 : 50, .3 + snow * .25); }
 	const j = sel && r.phase === 'play' ? r.near(sel) : [];
+	if (!scene && !sel && !r.idle().length) for (const q of guide()) ring(q, `rgba(245,205,120,${.7 + .25 * Math.sin(clock * 5)})`, 2.4);
 	if (r.phase === 'play' && !scene && hint === 0) for (const q of r.t) if (r.job(q) === 'wood' && !r.worker(q)) ring(q, `rgba(245,205,120,${.7 + .25 * Math.sin(clock * 5)})`, 2.4);
 	if (r.phase === 'play' && !scene) for (const h of r.people) if (h.hero && h.at) { const [x, y] = pos(h.at); light(x, y - 14, 44, .3); if (sel) for (const q of r.near(h.at)) if (r.job(q) && !q.ruin) ring(q, `rgba(255,200,95,${.45 + .25 * Math.sin(clock * 4)})`, 2); }
 	if (sel) { ring(sel, '#fff0c8', 2.6); if (cards.over) for (const q of j) if (helps(cards.over, q)) ring(q, `rgba(255,200,95,${.6 + .3 * Math.sin(clock * 6)})`, 2.4); }
@@ -335,10 +336,10 @@ const helps = (b, q) => b === 'mill' ? q.b === 'field' || r.job(q) && !q.ruin : 
 // ---- 하는 일
 function burst(q, n = 12) { for (let i = 0; i < n; i++) fx.push({t: -i * .01, x: q.x, y: q.y, puff: 1, vx: rnd(-45, 45), vy: rnd(-28, 8)}); }
 function send(q) { const p = r.send(q); if (!p) { sound('no'); return; } sound('send'); fx.push({t: 0, x: q.x, y: q.y, w: p.name, col: INK}); if (hint === 0 && !r.idle().length) hint = 1; sel = r.idle().length ? null : sel; if (!r.idle().length) sel = null; }
-function raise(q, o) { if (!r.build(q, o)) { sound('no'); return; } q.pop = 1; burst(q); sound(o.m === 'stone' ? 'stone' : 'build'); shake = o.m === 'stone' ? 4 : 2; sel = null; trails(); if (o.b !== 'field' && !raise.told) { raise.told = 1; say(o.m === 'stone' ? 'Stone will outlive you' : 'Wood will rot when you fall', o.m === 'stone' ? JADE : DIM, 3.4); } if (hint === 2) hint = 3; }
+function raise(q, o) { if (!r.build(q, o)) { sound('no'); return; } q.pop = 1; burst(q); sound(o.m === 'stone' ? 'stone' : 'build'); shake = o.m === 'stone' ? 4 : 2; sel = null; hint = 3; trails(); if (o.b !== 'field' && !raise.told) { raise.told = 1; say(o.m === 'stone' ? 'Stone will outlive you' : 'Wood will rot when you fall', o.m === 'stone' ? JADE : DIM, 3.4); } if (hint === 2) hint = 3; }
 function fuse(q) { const k = key(q), o = r.join(q); if (!o) { sound('no'); return; } ghosts.push({t: 0, a: o, b: q, k}); sound('stone'); trails(); sel = null; say(`A great ${q.b}. It will never fall`, GOLD, 4); }
 function endTurn() {
-	if (busy > 0 || scene || r.offer || r.tale || r.phase !== 'play') return; sel = null; if (hint === 1) hint = 2; if (r.turn > 3 || r.nation > 1) hint = 3; sound('turn'); let i = 0;
+	if (busy > 0 || scene || r.offer || r.tale || r.phase !== 'play') return; sel = null; if (hint === 1) hint = 2; if (r.nation > 1) hint = 3; sound('turn'); let i = 0;
 	for (const p of r.people) if (p.at) { const j = r.job(p.at), n = r.yield(p.at, p); if (n) { fx.push({t: -.12 - i * .05, x: p.at.x, y: p.at.y, w: '+' + n, icon: j, col: '#fff0cc'}); const [x, y] = onScreen(p.at.x, p.at.y), at = {food: 26, wood: 116, stone: 206}[j]; for (let m = 0; m < Math.min(3, n); m++) flying.push({t: -.35 - i * .09 - m * .07, k: j, x: x + rnd(-14, 14), y: y - 30 + rnd(-8, 8), tx: at, ty: 64}); i++; } } night = 0;
 	const news = r.next(); busy = .45 + i * .05;
 	for (const e of news) {
@@ -368,12 +369,15 @@ function upper() {
 function endKey(x, y, w, h) {
 	const a = r.ahead(), die = a.starve + a.freeze + a.drown, free = r.idle().length, calm = !free || hint === 1; box(x, y, w, h, die || calm ? 2 : 0); text('End', x + w / 2, y + h / 2 - (die ? 24 : 11), 21, '#f7e6bd'); text('turn', x + w / 2, y + h / 2 - (die ? 3 : -13), 17, '#f7e6bd'); if (die) { icon('skull', x + w / 2 - 12, y + h - 28, 19); text(Math.min(die, r.people.length), x + w / 2 + 11, y + h - 27, 20, '#ffd0c0'); } if (hint === 1) { c.strokeStyle = `rgba(255,225,150,${.5 + .5 * Math.sin(clock * 5)})`; c.lineWidth = 3; c.beginPath(); c.roundRect(x - 3, y - 3, w + 6, h + 6, 8); c.stroke(); } button(x, y, w, h, endTurn);
 }
+// 처음 하는 사람에게만 보이는 한 줄과 고리
+const guide = () => hint === 2 && r.phase === 'play' ? r.t.filter(q => !r.worker(q) && r.builds(q).some(o => o.can)).sort((a, b) => r.far(a, r.home) - r.far(b, r.home) || a.r - b.r).slice(0, 3) : [];
+const whisper = () => hint === 2 && guide().length ? 'Tap open grass to build' : hint === 3 && !book.best && r.nation === 1 && !r.winter && !r.t.some(q => q.m === 'stone' && q !== r.home) ? 'Wood rots when the realm falls. Stone remains' : '';
 function panel() {
 	const y = H - PANEL, g = c.createLinearGradient(0, y, 0, H); g.addColorStop(0, '#2c2a25'); g.addColorStop(.1, '#1c1b18'); g.addColorStop(1, '#100f0d'); c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(0, y - 4, W, 4); c.fillStyle = g; c.fillRect(0, y, W, PANEL); c.fillStyle = '#75684c'; c.fillRect(0, y, W, 1.5); cards.over = null;
 	if (r.phase === 'bury') { grave(y); return; } if (r.phase !== 'play') return;
 	const ew = 84, ex = W - ew - 10, ty = y + 40, th = PANEL - 54; endKey(ex, ty, ew, th); const room = ex - 18, q = sel; let title = '';
 	if (!q) {
-		const free = r.idle().length; title = hint === 0 ? 'Winter is coming. Tap a forest twice to send someone' : hint === 1 ? 'Everyone has work. End the turn' : hint === 2 && r.store.wood >= 2 ? 'Tap open grass to build' : r.nation === 3 && r.turn === 1 ? `${r.goal} must live to see the thaw` : free ? `${free} without work` : '';
+		const free = r.idle().length; title = hint === 0 ? 'Winter is coming. Tap a forest twice to send someone' : hint === 1 ? 'Everyone has work. End the turn' : free && r.turn > 1 ? `${free} without work` : r.nation === 3 && r.turn === 1 ? `${r.goal} must live to see the thaw` : free ? `${free} without work` : whisper();
 		const l = r.people, n = Math.max(5, l.length > 10 ? 6 : Math.ceil(l.length / 2)), s = Math.min(50, (room - (n - 1) * 5) / n), two = l.length > n; l.slice(0, n * 2).forEach((p, i) => { const x = 10 + i % n * (s + 5), yy = ty + (i / n | 0) * (s + 19) + (two ? 0 : 32); face(p, x, yy, s, !p.at); button(x, yy, s, s + 13, () => { sound('tap'); if (p.at) { sel = p.at; aim = look(p.at); } else say(`${p.name} waits. Tap the land`, INK, 2); }); });
 	} else {
 		const w = r.worker(q), job = r.job(q), build = r.builds(q), out = []; const n = job && job !== 'wake' ? r.yield(q, w || r.idle().find(p => p.skill === job)) : 0;
@@ -390,7 +394,7 @@ function panel() {
 		const wide = out.reduce((a, o) => a + o.w, 0) + (out.length - 1) * 5, k = Math.min(1, room / wide); let x = 10;
 		for (const o of out) { const w2 = o.w * k; if (o.b) shop(q, o, x, ty, w2, th); else { box(x, ty, w2, th, o.on ? 0 : 1); c.globalAlpha = o.on ? 1 : .55; o.draw(x, w2); c.globalAlpha = 1; button(x, ty, w2, th, o.on ? o.fn : () => sound('no')); } x += w2 + 5 * k; }
 	}
-	if (title) text(title, 14, y + 21, title.length > 60 ? 11 : title.length > 44 ? 14 : 16, sel ? INK : hint < 3 ? '#ffe0a0' : INK, 'left');
+	if (title) text(title, 14, y + 21, title.length > 60 ? 11 : title.length > 44 ? 14 : 16, sel ? INK : hint < 3 || r.turn < r.frost && title === whisper() ? '#ffe0a0' : INK, 'left');
 }
 // ---- 시대와 법
 const EMBLEM = {furrow: ['field', 'food'], fish: [null, 'fish'], axe: ['forest', 'wood'], pick: ['mountain', 'stone'], mason: ['house_s', 'stone'], elder: ['folk', 'star'], beds: ['house_w', 'folk'], wool: ['folk', 'flake'], soup: ['hearth_w', 'food'], birth: ['hall', 'folk']};
