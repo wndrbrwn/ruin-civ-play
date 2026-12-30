@@ -399,7 +399,13 @@ function wagon() { const s = img.cart, a = wain; if (!ready(s) || a.fade <= 0) r
 // ---- 세상
 const flakes = Array.from({length: 150}, () => [Math.random(), Math.random(), Math.random()]);
 const key = q => q.site ? 'work' + r.work : q.b === 'hall' ? ['hall0', 'hall', 'hall2'][Math.min(2, r.age)] : q.b === 'field' ? 'field' : q.b ? q.b + (q.great ? '_g' : (q.m === 'stone' ? '_s' : '_w') + (q.b === 'house' ? ['', 2, 3][(q.x + q.y * 2) % 3] : '')) : q.ruin ? q.ruin + '_r' : q.g === 'forest' || q.g === 'mountain' ? q.g + ['', 2, 3, 4][q.r * 10 % 1 * 4 | 0] : q.g === 'grass' ? q.r < .75 ? 'bits' + (1 + (q.r * 4 | 0)) : q.r < .83 ? 'omen1' : q.r < .9 ? 'omen2' : null : null;
-function ring(q, col, w = 2, z = .92) { const [x, y] = pos(q); c.beginPath(); c.ellipse(x, y, TW / 2 * z * .78, TH / 2 * z * .78, 0, 0, 7); c.strokeStyle = col; c.lineWidth = w; c.stroke(); }
+// 고른 땅에 친 새끼줄과 말뚝. 두 점 크기로 끊어 그리고, 선 것이 있으면 뒤쪽 줄은 그 뒤로 숨는다
+function ring(q, col, w = 2, z = .92) {
+	const [x, y] = pos(q), a = TW / 2 * z * .78, b = TH / 2 * z * .78, n = Math.round(a * 2.4), tall = q.b && q.b !== 'field' || q.g === 'mountain' || q.g === 'forest', s = w > 2.6 ? 3 : 2, keep = c.globalAlpha, at = k => [Math.round((x + Math.cos(k) * a) / 2) * 2, Math.round((y + Math.sin(k) * b + Math.abs(Math.sin(k * 2)) * 1.6) / 2) * 2];
+	for (const dark of [1, 0]) for (let i = 0; i < n; i++) { const k = i / n * Math.PI * 2; if (tall && Math.sin(k) < -.12) continue; const [u, t] = at(k); if (dark) { c.fillStyle = 'rgba(8,6,4,.5)'; c.fillRect(u - 1, t, s + 2, s + 2); } else { c.fillStyle = col; c.fillRect(u, t, s, s); if ((i * 7 + (i >> 2)) % 5 < 2) { c.fillStyle = 'rgba(52,32,14,.4)'; c.fillRect(u, t, s, s); } } }
+	for (let i = 0; i < 4; i++) { const k = i * Math.PI / 2; if (tall && i === 3) continue; const [u, t] = at(k); c.fillStyle = 'rgba(8,6,4,.75)'; c.fillRect(u - 2, t - 6, 5, 11); c.fillStyle = '#4a3621'; c.fillRect(u - 1, t - 5, 3, 9); c.fillStyle = '#7d6342'; c.fillRect(u - 1, t - 5, 1, 7); c.fillStyle = col; c.fillRect(u - 1, t - 1, 3, 2); }
+	c.globalAlpha = keep;
+}
 // 마을의 불빛이 닿는 곳만 제 색이고 멀어질수록 어둡다. 일하는 사람 곁과 고른 칸도 밝다
 let veil, glim; function gloom() {
 	const n = 4, w = Math.ceil((W + 40) / n), h = Math.ceil((H + 40) / n); if (!veil || veil.height !== h) { [veil, glim] = [[w, h], [64, 64]].map(z => { const o = document.createElement('canvas'); [o.width, o.height] = z; return o; }); const g = glim.getContext('2d'), d = g.createRadialGradient(32, 32, 0, 32, 32, 32); d.addColorStop(0, 'rgba(255,232,196,1)'); d.addColorStop(.45, 'rgba(255,226,184,.62)'); d.addColorStop(1, 'rgba(255,220,170,0)'); g.fillStyle = d; g.fillRect(0, 0, 64, 64); }
