@@ -446,6 +446,9 @@ const settle = (f, face) => { f.face = face; f.dir = face > 0 ? 0 : 2; };
 // ---- 사람들의 하루: 일터로 가서 일하고, 짐을 지고 성으로 돌아온다
 const knells = []; // 죽음을 알리는 글. 쓰러진 뒤에 뜬다
 function knell(dt) { for (let i = knells.length - 1; i >= 0; i--) { const o = knells[i]; if (o.r === r && (o.t -= dt) > 0 && !scene) continue; knells.splice(i, 1); if (o.r === r) say(o.w, RED, 4.5); } }
+// 일하는 사람은 칸의 왼쪽(1)이나 오른쪽(-1) 끝에 선다. 바로 앞 칸이 덜 가리는 쪽을 고른다
+const screen = q => !q ? 0 : q.b === 'hall' || q.site && r.work > 1 ? 4 : q.b && q.b !== 'field' || q.ruin ? 3 : q.b || r.sea(q) ? 0 : q.g === 'forest' ? 2 : q.g === 'mountain' ? 1 : 0;
+const sideOf = q => { const d = screen(r.at(q.x + 1, q.y)) - screen(r.at(q.x, q.y + 1)); return d > 0 ? 1 : d < 0 ? -1 : (q.x * 3 + q.y) % 2 ? -1 : 1; };
 function live(dt) { labour(dt); knell(dt); gloam = clamp(gloam + (((r.foe || fallen || prize) && r.phase === 'play' && !scene ? 1 : 0) - gloam > 0 ? dt / 1.6 : -dt / 2.4)); for (const [q, o] of jolts) if ((o.t += dt) > 1.2) jolts.delete(q);
 	haunt(dt);
 	tread.due = 1; const map = r.t.reduce((s, q) => s + (shut(q) ? q.x * 7 + q.y + 1 : 0) * (q.x + 3), 0);
@@ -455,7 +458,7 @@ function live(dt) { labour(dt); knell(dt); gloam = clamp(gloam + (((r.foe || fal
 		const q = f.p.at; f.fade = Math.min(1, f.fade + dt * 2);
 		if (q !== f.to) { f.to = q; f.do = q ? 'go' : 'home'; f.load = false; f.way = null; }
 		const foe = r.phase === 'play' && r.foe && q && r.far(q, r.foe.c) === 1 ? r.foe.c : null; f.strike = Math.max(0, (f.strike || 0) - dt); if (!f.strike && (f.ward || null) !== foe) { f.ward = foe; if (q) { f.do = 'go'; f.load = false; f.way = null; } } // 죽은 이가 곁에 오면 일을 놓고 그쪽 끝에 선다
-		const side = q && (q.x * 3 + q.y) % 2 ? -1 : 1, spot = (a, d) => { const u = Math.cos(a), w = Math.sin(a), k = d / Math.max(Math.abs(u), Math.abs(w)); return [HOME + u * k, HOME + w * k]; }, rest = spot(n * 1.3 + .5, .54); // 쉬는 자리는 성의 네모난 가장자리. 옆집을 밟지 않는다
+		const side = q ? sideOf(q) : 1; if (q && f.side !== side) { f.side = side; if (f.do === 'work') { f.do = 'go'; f.way = null; } } const spot = (a, d) => { const u = Math.cos(a), w = Math.sin(a), k = d / Math.max(Math.abs(u), Math.abs(w)); return [HOME + u * k, HOME + w * k]; }, rest = spot(n * 1.3 + .5, .54); // 쉬는 자리는 성의 네모난 가장자리. 옆집을 밟지 않는다
 		if (f.do === 'build') { const o = f.raise; f.fade = Math.min(1, f.fade + dt * 4); f.job = o.m === 'stone' ? 'stone' : 'wood'; f.t += dt; if (o.t < DONE) f.step = Math.max(.3, 3.74 + (o.t - STROKE[2]) / (STROKE[1] - STROKE[0])); else { f.step = .1; if (f.t > DONE + .7) { f.do = 'home'; f.raise = null; f.way = null; f.t = 0; } } return; } // 망치가 닿는 때와 한 단 오르는 때가 같다
 		if (f.do === 'go' || f.do === 'home') {
 			const reach = q && r.job(q) === 'food' ? .18 : .36, [tx, ty] = f.do === 'go' && q ? f.ward ? [q.x + (f.ward.x - q.x) * .47, q.y + (f.ward.y - q.y) * .47] : [q.x - reach * side, q.y + reach * side] : rest;
