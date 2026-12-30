@@ -29,7 +29,7 @@ if (typeof module !== 'undefined') module.exports = {TALES, BACK};
 // 규칙만. 시민을 칸에 보내고, 나무나 돌로 짓고, 겨울에 무너지고, 셋을 묻고, 그 폐허에서 다시 선다.
 const N = 7, WINTER = 11, ROCK = 3, CELLAR = 8, GOAL = 8; // GOAL: 겨울 끝에 이만큼 살아야 다시 씨를 뿌린다
 const DOOM = [null, {end: 15, frost: WINTER, flood: 99}, {end: 13, frost: 99, flood: 7}, {end: 16, frost: 10, flood: 5}]; // 나라마다 다른 끝. 셋째에는 둘이 함께 온다
-const HARD = [{goal: 3, slow: 8, tide: 1, gift: 24, folk: 1, late: 5}, {goal: 5, slow: 5, tide: 2, gift: 12, folk: 1, late: 3}, {goal: GOAL, slow: 3, tide: 3}, {goal: 9, slow: 3, tide: 4}, {goal: 10, slow: 2, tide: 4}]; // 이길 때마다 다음 겨울이 열린다. slow턴마다 하나씩 추워지고, tide칸씩 잠기고, gift만큼 짐을, folk만큼 사람을 더 받고, 마지막 겨울이 late턴 늦다
+const HARD = [{goal: 3, slow: 8, tide: 1, gift: 24, folk: 1, late: 5}, {goal: 5, slow: 5, tide: 2, gift: 12, folk: 1, late: 3}, {goal: 7, slow: 4, tide: 2, gift: 6}, {goal: GOAL, slow: 3, tide: 3}, {goal: 10, slow: 2, tide: 4}]; // 이길 때마다 다음 겨울이 열린다. slow턴마다 하나씩 추워지고, tide칸씩 잠기고, gift만큼 짐을, folk만큼 사람을 더 받고, 마지막 겨울이 late턴 늦다
 const BUILD = {field: {wood: 2}, house: {wood: 4, stone: 4}, mill: {wood: 6, stone: 5}, hearth: {wood: 7, stone: 6}};
 // 시대를 올릴 때마다 둘 가운데 하나만 고르는 법
 const LAWS = {furrow: ['Deep Furrows', 'Fields give 1 more'], fish: ['Fishers', 'People can fish the water'], axe: ['Long Axes', 'Forests give 1 more'], pick: ['Iron Picks', 'Mountains give 1 more'], mason: ['Master Builders', 'Stone buildings cost 2 less'], elder: ['Old Teachers', 'One turn of work makes a master'], beds: ['Shared Beds', 'Houses hold 1 more'], wool: ['Wool Cloaks', 'Half the wood keeps you warm'], soup: ['Thin Soup', 'Three people eat for two'], birth: ['Open Gates', 'Newcomers cost 3 less food']};
