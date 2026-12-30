@@ -432,9 +432,13 @@ function upper() {
 function endKey(x, y, w, h) {
 	const a = r.ahead(), die = a.starve + a.freeze + a.drown, free = r.idle().length, calm = !free || hint === 1; box(x, y, w, h, die || calm ? 2 : 0); text('End', x + w / 2, y + h / 2 - (die ? 24 : 11), 21, '#f7e6bd'); text('turn', x + w / 2, y + h / 2 - (die ? 3 : -13), 17, '#f7e6bd'); if (die) { icon('skull', x + w / 2 - 12, y + h - 28, 19); text(Math.min(die, r.people.length), x + w / 2 + 11, y + h - 27, 20, '#ffd0c0'); } if (hint === 1) { c.strokeStyle = `rgba(255,225,150,${.5 + .5 * Math.sin(clock * 5)})`; c.lineWidth = 3; c.beginPath(); c.roundRect(x - 3, y - 3, w + 6, h + 6, 8); c.stroke(); } button(x, y, w, h, endTurn);
 }
+// 여기에 화덕을 놓으면 추운 턴마다 나무를 얼마나 덜 태우는지. 실제로 놓아 보고 잰다
+const spares = q => { const {b, m} = q, was = r.burn(1); q.b = 'hearth'; q.m = 'wood'; const n = was - r.burn(1); q.b = b; q.m = m; return n; };
+// 겨울이 다가오는데 성이 춥다
+const chilly = () => !book.best && r.phase === 'play' && !r.winter && r.frost <= r.last && r.frost - r.turn <= 6 && !r.warm(r.home) && r.near(r.home).some(q => r.builds(q).some(o => o.b === 'hearth'));
 // 처음 하는 사람에게만 보이는 한 줄과 고리
 const guide = () => hint === 2 && r.phase === 'play' ? r.t.filter(q => !r.worker(q) && r.builds(q).some(o => o.can)).sort((a, b) => r.far(a, r.home) - r.far(b, r.home) || a.r - b.r).slice(0, 3) : [];
-const whisper = () => hint === 2 && guide().length ? 'Tap open grass to build' : hint === 3 && !book.best && r.nation === 1 && !r.winter && !r.t.some(q => q.m === 'stone' && q !== r.home) ? 'Wood rots when the realm falls. Stone remains' : '';
+const whisper = () => hint === 2 && guide().length ? 'Tap open grass to build' : hint === 3 && chilly() ? 'A hearth beside your hall saves wood in winter' : hint === 3 && !book.best && r.nation === 1 && !r.winter && !r.t.some(q => q.m === 'stone' && q !== r.home) ? 'Wood rots when the realm falls. Stone remains' : '';
 function panel() {
 	const y = H - PANEL, g = c.createLinearGradient(0, y, 0, H); g.addColorStop(0, '#2c2a25'); g.addColorStop(.1, '#1c1b18'); g.addColorStop(1, '#100f0d'); c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(0, y - 4, W, 4); if (ready(img.slab)) { c.drawImage(img.slab, 0, y - 6, W, PANEL + 6); } else { c.fillStyle = g; c.fillRect(0, y, W, PANEL); } cards.over = null;
 	if (r.phase === 'bury') { grave(y); return; } if (r.phase !== 'play') return;
@@ -487,7 +491,7 @@ function price(x, w, k, n, can) { const y = H - PANEL + 40 + PANEL - 54 - 25; c.
 function shop(q, o, x, y, w, h) { // 위는 그림과 효과, 아래는 나무 값과 돌 값
 	const m = x + w / 2, s = o.o.find(z => z.m === 'stone'), any = o.o.some(z => z.can); box(x, y, w, h, any ? 0 : 1); c.globalAlpha = any ? 1 : .6; c.save(); c.beginPath(); c.rect(x + 1, y + 1, w - 2, 52); c.clip(); const keep = snow; snow = 0; sprite(o.b === 'field' ? 'field' : o.b + '_w', m, y + 41, .5, false); snow = keep; c.restore();
 	if (o.b === 'field') { const n = r.winter ? 0 : 3 + r.has('furrow') + !!q.silt + (r.near(q).some(z => r.sea(z)) ? 1 : 0) + r.near(q).filter(z => z.b === 'mill').reduce((a, z) => a + (z.great ? 2 : 1), 0); text(n, m - 8, y + 60, 15, n > 3 ? '#ffd888' : INK); icon('food', m + 8, y + 59, 14); } if (o.b === 'house') { text('+' + (2 + r.has('beds')), m - 8, y + 60, 14, INK); icon('folk', m + 10, y + 59, 14); }
-	const near = r.near(q).filter(z => helps(o.b, z)).length; if (o.b === 'mill') { text('+1', m - 9, y + 60, 14, near > 1 ? '#ffd888' : INK); text('×' + near, m + 10, y + 60, 14, near > 1 ? '#ffd888' : INK); } if (o.b === 'hearth') { icon('fire', m - 8, y + 59, 15); text('×' + near, m + 9, y + 60, 14, near ? '#ffd888' : '#d0705c'); }
+	const near = r.near(q).filter(z => helps(o.b, z)).length; if (o.b === 'mill') { text('+1', m - 9, y + 60, 14, near > 1 ? '#ffd888' : INK); text('×' + near, m + 10, y + 60, 14, near > 1 ? '#ffd888' : INK); } if (o.b === 'hearth') { const n = spares(q); icon('flake', m - 16, y + 59, 13); text('+' + n, m, y + 60, 14, n ? '#ffd888' : '#d0705c'); icon('wood', m + 16, y + 59, 13); }
 	c.globalAlpha = 1; o.o.forEach((z, i) => { const bh = s ? 33 : 70, by = y + 70 + i * 36; box(x + 3, by, w - 6, bh, z.can ? 0 : 1); c.globalAlpha = z.can ? 1 : .5; icon(z.m, m - 9, by + bh / 2, 17); text(z.cost, m + 11, by + bh / 2 + 1, 17, z.can ? '#f3dc9c' : '#d0705c'); c.globalAlpha = 1; button(x, by - 2, w, bh + 4, z.can ? () => raise(q, z) : () => { sound('no'); say(`Not enough ${z.m}`, RED, 1.6); }); });
 }
 function grave(y) { // 셋을 고른다: 지도의 건물, 장인, 곳간
