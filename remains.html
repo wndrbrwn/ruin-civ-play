@@ -436,7 +436,9 @@ function tread(f, tx, ty, free, dt, map) { // 한 걸음. 닿으면 참
 const settle = (f, face) => { f.face = face; f.dir = face > 0 ? 0 : 2; };
 
 // ---- 사람들의 하루: 일터로 가서 일하고, 짐을 지고 성으로 돌아온다
-function live(dt) { labour(dt); gloam = clamp(gloam + (((r.foe || fallen || prize) && r.phase === 'play' && !scene ? 1 : 0) - gloam > 0 ? dt / 1.6 : -dt / 2.4)); for (const [q, o] of jolts) if ((o.t += dt) > 1.2) jolts.delete(q);
+const knells = []; // 죽음을 알리는 글. 쓰러진 뒤에 뜬다
+function knell(dt) { for (let i = knells.length - 1; i >= 0; i--) { const o = knells[i]; if (o.r === r && (o.t -= dt) > 0 && !scene) continue; knells.splice(i, 1); if (o.r === r) say(o.w, RED, 4.5); } }
+function live(dt) { labour(dt); knell(dt); gloam = clamp(gloam + (((r.foe || fallen || prize) && r.phase === 'play' && !scene ? 1 : 0) - gloam > 0 ? dt / 1.6 : -dt / 2.4)); for (const [q, o] of jolts) if ((o.t += dt) > 1.2) jolts.delete(q);
 	haunt(dt);
 	tread.due = 1; const map = r.t.reduce((s, q) => s + (shut(q) ? q.x * 7 + q.y + 1 : 0) * (q.x + 3), 0);
 	folk = folk.filter(f => !f.end || f.fade > 0); folk.forEach((f, n) => {
@@ -658,7 +660,7 @@ function kindle(q) { if (!r.light(q)) { sound('no'); return; } burst(q, 20); fx.
 function harden(q) { if (!r.harden(q)) { sound('no'); return; } rig(q); fx.push({t: -DONE, x: q.x, y: q.y, wave: 1}); sound('send'); trails(); sel = r.pairs(q).length ? q : null; if (!harden.told) { harden.told = 1; say('Stone will outlive you', JADE, 3.4); } keep(); }
 function fuse(q) { const k = key(q), o = r.join(q); if (!o) { sound('no'); return; } ghosts.push({t: 0, a: o, b: q, k}); sound('stone'); trails(); sel = null; say(`A great ${q.b}. It will never fall`, GOLD, 4); }
 function endTurn() {
-	if (busy > 0 || scene || r.offer || r.tale || r.phase !== 'play') return; if (prize) seize(); sel = null; if (strayed) { strayed = false; aim = {x: 0, y: 0}; } if (hint === 1 || hint === 0 && r.idle().length < r.people.length) hint = 2; if (r.nation > 1) hint = 3; sound('turn'); let i = 0;
+	if (busy > 0 || scene || r.offer || r.tale || r.phase !== 'play') return; if (prize) seize(); knell(9); sel = null; if (strayed) { strayed = false; aim = {x: 0, y: 0}; } if (hint === 1 || hint === 0 && r.idle().length < r.people.length) hint = 2; if (r.nation > 1) hint = 3; sound('turn'); let i = 0;
 	for (const p of r.people) if (p.at) { const j = r.job(p.at), n = r.yield(p.at, p); if (n) { fx.push({t: -.12 - i * .05, x: p.at.x, y: p.at.y, w: '+' + n, icon: j, col: '#fff0cc'}); const [x, y] = onScreen(p.at.x, p.at.y), at = {food: 26, wood: 116, stone: 206}[j]; for (let m = 0; m < Math.min(3, n); m++) flying.push({t: -.35 - i * .09 - m * .07, k: j, x: x + rnd(-14, 14), y: y - 30 + rnd(-8, 8), tx: at, ty: 64}); i++; } } night = 0;
 	const news = r.next(), lost = {}; let doomed = 0; busy = .45 + i * .05;
 	for (const e of news) {
@@ -672,7 +674,7 @@ function endTurn() {
 		if (e.e === 'flood') { say('The river is rising. Stone can hold it', '#8fd0df', 4); sound('horn'); } if (e.e === 'sank') { e.c.swell = 1; sound('splash'); if (e.b) { burst(e.c, 10); say(`The ${e.b} is swept away`, '#8fd0df', 3); } }
 		if (e.e === 'starved' || e.e === 'froze' || e.e === 'drowned' || e.e === 'slain') { const v = e.e === 'slain' && shade && r.phase === 'play' && folk.find(f => f.p === e.p); if (v) { grieve(); prize = {v, r, t: 0, tomb: stones[stones.length - 1]}; if (Math.hypot(v.x - HOME, v.y - HOME) < 1) { const m = [[HOME - .3, HOME + .6], [HOME + .6, HOME - .3]].sort((a, b) => Math.hypot(a[0] - shade.x, a[1] - shade.y) - Math.hypot(b[0] - shade.x, b[1] - shade.y))[0]; prize.m = m; } aim = glance(prize.m ? {x: prize.m[0], y: prize.m[1]} : v); if (aim) strayed = true; continue; } (lost[e.e] ||= []).push(e.p); fated(e.p, e.e, doomed++); grieve(); }
 	}
-	for (const k in lost) { const l = lost[k], how = k === 'froze' ? 'froze in the night' : k === 'slain' ? 'fell to the dead' : k; say(l.length > 3 ? `${l.length} ${how}` : (l.length > 1 ? l.slice(0, -1).map(p => p.name).join(', ') + ' and ' + l[l.length - 1].name : full(l[0])) + ' ' + how, RED, 4.5); } // 한 턴에 여럿이 죽어도 한 줄
+	for (const k in lost) { const l = lost[k], how = k === 'froze' ? 'froze in the night' : k === 'slain' ? 'fell to the dead' : k; knells.push({r, t: k === 'drowned' ? .7 : 1.9 + Math.min(3, l.length - 1) * .3, w: l.length > 3 ? `${l.length} ${how}` : (l.length > 1 ? l.slice(0, -1).map(p => p.name).join(', ') + ' and ' + l[l.length - 1].name : full(l[0])) + ' ' + how}); } // 한 턴에 여럿이 죽어도 한 줄
 	if (r.tale) tell2.t = 0; if (r.phase === 'bury') falling(); if (r.phase === 'won' || r.phase === 'lost') { scene = {k: 'end', t: 0}; sound(r.phase === 'won' ? 'wake' : 'death'); if (r.phase === 'won' && r.work > 2) bell(); }
 }
 function falling() { aim = {x: 0, y: 0}; picks = []; sel = null; notes = []; sound('horn'); }
