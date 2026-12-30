@@ -218,8 +218,12 @@ function* survey(r) {
 		const i = Math.floor(uu), j = Math.floor(vv), f = ease(clamp((uu - i - .22) / .56)), k = ease(clamp((vv - j - .22) / .56)), z = (j + OFF) * G + i + OFF; m[0] = m[1] = m[2] = m[3] = 0; m[map[z]] += (1 - f) * (1 - k); m[map[z + 1]] += f * (1 - k); m[map[z + G]] += (1 - f) * k; m[map[z + G + 1]] += f * k;
 		const wet = m[3], rough = (n2 - .5) * .7 + (n3 - .5) * .5;
 		moss[at + 3] = B((m[1] * 1.5 + (n1 - .56) * 2.4 + rough - .1) * 1.6); mud[at + 3] = B(((.4 - n1) * 3 + rough) * 1.7 * m[0]); rock[at + 3] = B((m[2] - .34 + rough * .5) * 4); shore[at + 3] = B((wet - .27 + rough * .16) * 9);
-		// 물: 얕은 곳은 탁하고 깊은 곳은 검푸르다. 물가에는 옅은 거품
-		if (wet > .455) { const deep = clamp((wet - .47) / .38), q = .9 + n2 * .2, foam = clamp(1 - Math.abs(wet - .482 - (n3 - .5) * .025) / .013) * .42; water[at] = mix(mix(86, 30, deep) * q, 176, foam); water[at + 1] = mix(mix(106, 66, deep) * q, 190, foam); water[at + 2] = mix(mix(96, 78, deep) * q, 184, foam); water[at + 3] = B((wet - .455) * 34); water[at + 3] *= mix(.62, 1, clamp(deep * 2.4 + foam)); }
+		// 물: 얕은 곳은 진흙이 비치고 깊은 곳은 검다. 위쪽 둑과 숲이 어둡게 비치고, 하늘빛은 옆으로 끊긴 잔물결에만 앉는다
+		if (wet > .455) {
+			const deep = clamp((wet - .47) / .38), w1 = noise(sx * .05 + n1 * 3 + 80, sy * .3 + n1 * 5 + 80), w2 = noise(sx * .13 + 40, sy * .56 + n2 * 2 + 120), d = (15 + (w1 - .5) * 22 + (w2 - .5) * 10) / TH, kin = e => map[(Math.round(vv - e) + OFF) * G + Math.round(uu - e) + OFF], a1 = kin(d), a2 = kin(d * 2.1), lee = a1 === 2 || a1 === 1 ? 1 : a1 !== 3 ? .55 : a2 === 2 || a2 === 1 ? .6 : 0;
+			const q = (.78 + w1 * .34) * mix(1, .52, lee * deep), sky = clamp((w1 * .62 + w2 * .55 - .7) * 5.5) * (1 - lee * .8) * deep * .42, foam = clamp(1 - Math.abs(wet - .474 - (n3 - .5) * .03) / .008) * (n2 > .5 ? .34 : .1), top = Math.max(sky, foam);
+			water[at] = mix(mix(78, 27, deep) * q, 150, top); water[at + 1] = mix(mix(76, 61, deep) * q, 166, top); water[at + 2] = mix(mix(60, 69, deep) * q, 164, top); water[at + 3] = B((wet - .455) * 40) * mix(.6, 1, clamp(deep * 2 + foam));
+		}
 		shade[at] = 8; shade[at + 1] = 10; shade[at + 2] = 14; shade[at + 3] = B(clamp(.1 - grain[a + 4] * .8 * (1 - wet) + clamp(edge - 2.8) * .12 + clamp((wet - .3) * 5) * (wet < .46 ? .3 : 0)) * .5);
 		fog[at + 3] = B(ease(clamp((5.8 - edge + (n1 - .5) * .7 + (n2 - .5) * .3) / 1.2)));
 		ice[at + 3] = B(wet > .46 ? .42 + n2 * .4 : .34 + n1 * .95 + (n2 - .5) * .5 + (n3 - .5) * .7 - m[1] * .15);
