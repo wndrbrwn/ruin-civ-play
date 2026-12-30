@@ -411,7 +411,7 @@ const man = (who, row, col, x, y, d, sheet = 'folk') => { const i = img[sheet + 
 const ROW = {walk: 0, load: 2, wood: 4, stone: 5, food: 6, idle: 7};
 const SIDE = [[0, 0, 1], [1, 1, 1], [0, 0, -1], [1, 0, -1], [0, 1, -1], [1, 2, 1], [0, 1, 1], [1, 0, 1]], heading = (dx, dy) => Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) & 7; // 땅의 여덟 방향: [옆 그림인가, 줄, 뒤집기]
 function body(f, x, y, z = 1) {
-	const moving = f.do === 'go' || f.do === 'home' || f.do === 'stroll', [aside, line, flip] = SIDE[f.dir || 0], sheet = moving && aside && ready(img['walk' + guise(f.p)]), row = sheet ? line + (f.load ? 3 : 0) : moving ? (f.load ? 2 : 0) + (aside ? +(line === 2) : line) : f.do === 'work' ? ROW[f.job] ?? 7 : 7, face = moving ? flip : f.face, col = Math.floor(f.step * 8) % 8, d = 58 * z;
+	const moving = f.do === 'go' || f.do === 'home' || f.do === 'stroll', [aside, line, flip] = SIDE[f.dir || 0], sheet = moving && aside && ready(img['walk' + guise(f.p)]), row = sheet ? line + (f.load ? 3 : 0) : moving ? (f.load ? 2 : 0) + (aside ? +(line === 2) : line) : f.do === 'work' || f.do === 'build' && f.raise.t < DONE ? ROW[f.job] ?? 7 : 7, face = moving ? flip : f.face, col = Math.floor(f.step * 8) % 8, d = 58 * z;
 	c.save(); c.translate(x, y); c.fillStyle = 'rgba(4,6,8,.4)'; c.beginPath(); c.ellipse(4 * z, 0, 8 * z, 3 * z, 0, 0, 7); c.fill(); c.scale(face, 1); man(guise(f.p), row, col, -d / 2, -d * .735, d, sheet ? 'walk' : 'folk'); c.restore();
 }
 
@@ -445,6 +445,7 @@ function live(dt) { labour(dt); gloam = clamp(gloam + ((r.foe && r.phase === 'pl
 		if (q !== f.to) { f.to = q; f.do = q ? 'go' : 'home'; f.load = false; f.way = null; }
 		const foe = r.phase === 'play' && r.foe && q && r.far(q, r.foe.c) === 1 ? r.foe.c : null; f.strike = Math.max(0, (f.strike || 0) - dt); if (!f.strike && (f.ward || null) !== foe) { f.ward = foe; if (q) { f.do = 'go'; f.load = false; f.way = null; } } // 죽은 이가 곁에 오면 일을 놓고 그쪽 끝에 선다
 		const side = q && (q.x * 3 + q.y) % 2 ? -1 : 1, spot = (a, d) => { const u = Math.cos(a), w = Math.sin(a), k = d / Math.max(Math.abs(u), Math.abs(w)); return [HOME + u * k, HOME + w * k]; }, rest = spot(n * 1.3 + .5, .54); // 쉬는 자리는 성의 네모난 가장자리. 옆집을 밟지 않는다
+		if (f.do === 'build') { const o = f.raise; f.fade = Math.min(1, f.fade + dt * 4); f.job = o.m === 'stone' ? 'stone' : 'wood'; f.t += dt; if (o.t < DONE) f.step = Math.max(.3, 3.74 + (o.t - STROKE[2]) / (STROKE[1] - STROKE[0])); else { f.step = .1; if (f.t > DONE + .7) { f.do = 'home'; f.raise = null; f.way = null; f.t = 0; } } return; } // 망치가 닿는 때와 한 단 오르는 때가 같다
 		if (f.do === 'go' || f.do === 'home') {
 			const reach = q && r.job(q) === 'food' ? .18 : .36, [tx, ty] = f.do === 'go' && q ? f.ward ? [q.x + (f.ward.x - q.x) * .47, q.y + (f.ward.y - q.y) * .47] : [q.x - reach * side, q.y + reach * side] : rest;
 			if (tread(f, tx, ty, q, dt, map)) { if (f.do === 'home' && f.load) { f.load = false; fx.push({t: 0, x: f.x, y: f.y, icon: f.job}); } f.do = f.do === 'home' ? q ? 'go' : 'idle' : 'work'; f.t = 0; if (f.do !== 'go') settle(f, f.do === 'work' ? side : n % 2 ? 1 : -1); f.wait = rnd(2, 6); }
@@ -578,7 +579,10 @@ function sway(q) { const o = jolts.get(q); return o ? o.n * Math.exp(-o.t * 5.5)
 function thing(q, k) { const s = sway(q); if (!s) return stand(q, k); const [x, y] = pos(q), rock = q.g === 'mountain'; c.save(); c.translate(x, y + 8); if (rock) c.scale(1 + s * .035, 1 - s * .05); else c.transform(1, 0, s * .24, 1, 0, 0); c.translate(-x, -y - 8); stand(q, k); c.restore(); }
 // 짓는 동안: 비계가 서고, 망치질 세 번에 한 단씩 오르고, 다 되면 비계가 무너져 내린다. 손은 막지 않는다
 const rigs = new Map(), STROKE = [.16, .42, .68], DONE = .94;
-function rig(q) { rigs.set(q, {t: 0, m: q.m, n: 0}); q.pop = 0; }
+function rig(q) { const o = {t: 0, m: q.m, n: 0}; rigs.set(q, o); q.pop = 0; summon(q, o); }
+function summon(q, o) { // 가장 가까운 일 없는 사람이 와서 짓는다. 집 앞 두 길가 가운데 마른 쪽에 선다
+	const f = folk.filter(f => !f.p.at && !f.end && (f.do === 'idle' || f.do === 'stroll' || f.do === 'home')).sort((a, b) => Math.hypot(a.x - q.x, a.y - q.y) - Math.hypot(b.x - q.x, b.y - q.y))[0]; if (!f) return;
+	const dry = (x, y) => { const t = r.at(x, y); return !!t && !t.wet && !r.sea(t) && (!t.b || t.b === 'field') && t.g === 'grass'; }, left = dry(q.x, q.y + 1) || !dry(q.x + 1, q.y); [f.x, f.y] = left ? [q.x + .06, q.y + .6] : [q.x + .6, q.y + .06]; f.do = 'build'; f.raise = o; f.load = false; f.way = null; f.fade = .3; f.t = 0; settle(f, left ? 1 : -1); }
 function labour(dt) { for (const [q, o] of rigs) { o.t += dt; if (!q.b) { rigs.delete(q); continue; }
 	while (o.n < 3 && o.t >= STROKE[o.n]) { o.n++; o.hit = o.t; sound(o.m === 'stone' ? 'mallet' : 'knock'); shake = Math.max(shake, o.m === 'stone' ? 1.6 : 1); splinter(q, o, 7, o.n * 15); }
 	if (o.t >= DONE) { rigs.delete(q); splinter(q, o, 16, 44); for (let i = 0; i < 9; i++) fx.push({t: -Math.random() * .08, x: q.x + rnd(-.3, .3), y: q.y + rnd(-.3, .3), chip: ['#8a6237', '#6b4a28', '#a87b48'][i % 3], long: 1, vx: rnd(-46, 46), vy: rnd(-50, -8), fall: 210, high: rnd(14, 56)}); burst(q, o.m === 'stone' ? 16 : 11); sound(o.m === 'stone' ? 'stone' : 'build'); shake = o.m === 'stone' ? 5 : 3; } } }
