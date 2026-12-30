@@ -169,8 +169,10 @@ function title() { try { r = Realm.load(book.game); stones = book.stones || []; 
 const PLAY = ['mffgffm', 'fmgggff', 'fgggggw', 'ggggggw', 'fggggww', 'wgggggf', 'wwgfgff'], CAST = [[2, 3, 'house', 'wood'], [3, 2, 'house', 'stone', 1], [4, 3, 'mill', 'wood'], [3, 4, 'field', 'wood'], [2, 4, 'hearth', 'stone'], [4, 4, 'house', 'wood'], [4, 2, 'mill', 'stone'], [3, 5, 'field', 'wood'], [5, 3, 'house', 'wood']], LOOP = 17;
 function pageant() { let z = 11; const o = new Realm(() => (z = z * 16807 % 2147483647) / 2147483647, 2), g = {m: 'mountain', f: 'forest', g: 'grass', w: 'water'}; o.t.forEach(q => { q.g = g[PLAY[q.y][q.x]]; q.site = false; }); const q = o.at(1, 2); q.g = 'grass'; q.site = true; o.work = 3; o.age = 2; for (const [x, y, b, m, great] of CAST) Object.assign(o.at(x, y), {g: 'grass', b, m, great: !!great}); return o; }
 function perform() { const t = scene.t % LOOP, on = (k, a) => t >= a && scene['d' + k] !== (scene.t / LOOP | 0) && (scene['d' + k] = scene.t / LOOP | 0, true); CAST.forEach(([x, y, b, m], i) => { if (m !== 'wood') return; const q = r.at(x, y); if (on('a' + i, 9.2 + i * .16) && q.b) { burst(q, 18); q.b = null; q.ruin = b === 'field' ? null : b; } if (scene.t > 1 && on('b' + i, 14.2 + i * .22)) { q.b = b; q.ruin = null; q.pop = 1; burst(q, 12); } }); }
-function begin(old) { sound('build'); if (old) { scene = null; zoom = 1.3; zoomTo = 1; cam = {x: 0, y: 0}; return; } start(); keep(); }
-function start(q) { zoom = 1.35; zoomTo = 1; flying = []; r = new Realm(q, book.level); sel = null; fx = []; notes = []; folk = []; tale = []; stones = []; picks = []; scene = null; snow = 0; cam = {x: 0, y: 0}; shown = {...r.store}; paintLand(); meet(); }
+let hurry = 0; // 땅이 덜 됐는데 시작을 눌렀다. 화면을 어둡게 하며 마저 그리고 시작한다. 제목 화면의 땅이 덜 됐으면 그것은 버리고 새 판부터 그린다
+const set = () => !!spare && spare.r.level === book.level;
+function begin(old, now) { if (!now) sound('build'); if (!old && !now && !set()) { hurry ||= .001; if (job && job.r === r) job = null; return; } hurry = 0; if (old) { scene = null; zoom = 1.3; zoomTo = 1; cam = {x: 0, y: 0}; return; } start(); keep(); }
+function start(q) { zoom = 1.35; zoomTo = 1; flying = []; const ahead = !q && spare && spare.r.level === book.level ? spare : null, half = !q && !ahead && job && job.r !== r && job.r.level === book.level ? job : null; r = ahead ? ahead.r : half ? half.r : new Realm(q, book.level); spare = null; sel = null; fx = []; notes = []; folk = []; tale = []; stones = []; picks = []; scene = null; snow = 0; cam = {x: 0, y: 0}; shown = {...r.store}; if (ahead) lend(ahead); else paintLand(); meet(); }
 function meet() { // 규칙의 사람마다 화면의 몸 하나
 	folk = folk.filter(f => r.people.includes(f.p)); for (const p of r.people) if (!folk.some(f => f.p === p)) { const a = rnd(0, 6.3); folk.push({p, x: HOME + Math.cos(a) * .62, y: HOME + Math.sin(a) * .62, to: null, do: 'idle', t: rnd(0, 2), face: 1, back: 0, step: rnd(0, 1), load: false, fade: 0}); }
 }
@@ -180,18 +182,22 @@ let grain = null, land = null, white = null, roads = null, table = null; const L
 function noise(x, y) { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), a = table, p = (i & 255) + (j & 255) * 256, q = (i + 1 & 255) + (j & 255) * 256, s = (i & 255) + (j + 1 & 255) * 256, t = (i + 1 & 255) + (j + 1 & 255) * 256; return (a[p] * (1 - u) + a[q] * u) * (1 - v) + (a[s] * (1 - u) + a[t] * u) * v; }
 // 재질 조각을 칸의 기울기에 맞춰 깔고, 재질마다 가리개로 오려 겹친다
 let scrap = null; // 재질을 깔 때 돌려 쓰는 종이 한 장
-function lay(out, name, size, col, mask) {
+let tiny = null, rush = 0; function press(o) { if (rush) return; if (!tiny) { tiny = document.createElement('canvas'); tiny.width = tiny.height = 1; } tiny.getContext('2d').drawImage(o, 0, 0, 1, 1); } // 브라우저는 그리기를 미뤘다가 처음 쓸 때 몰아서 한다. 한 점에 옮겨 지금 그리게 한다
+function* lay(out, name, size, col, mask) {
 	const i = img['t_' + name]; if (!ready(i)) return; const w = out.width, h = out.height, n = i.naturalWidth, tile = document.createElement('canvas'); tile.width = tile.height = n; const q = tile.getContext('2d'); q.drawImage(i, 0, 0); q.globalCompositeOperation = 'multiply'; q.fillStyle = col; q.fillRect(0, 0, n, n); // 물은 작은 조각에 먼저 들인다
 	const o = mask ? scrap ||= document.createElement('canvas') : out; if (mask) { o.width = w; o.height = h; } const g = o.getContext('2d'), k = size * LQ / n, p = g.createPattern(tile, 'repeat'); p.setTransform(new DOMMatrix([TW / 2 * k, TH / 2 * k, -TW / 2 * k, TH / 2 * k, LX * LQ, LY * LQ]));
-	if (mask) { g.drawImage(mask, 0, 0, w, h); g.globalCompositeOperation = 'source-in'; } g.fillStyle = p; g.fillRect(0, 0, w, h); if (mask) out.getContext('2d').drawImage(o, 0, 0);
+	g.fillStyle = p; const to = out.getContext('2d'), N = 4; for (let b = 0; b < N; b++) { const y = Math.round(h * b / N), t = Math.round(h * (b + 1) / N) - y; // 띠로 나눠 깔아 한 번에 오래 멈추지 않는다
+		g.save(); g.beginPath(); g.rect(0, y, w, t); g.clip(); if (mask) { g.drawImage(mask, 0, 0, w, h); g.globalCompositeOperation = 'source-in'; } g.fillRect(0, y, w, t); g.restore(); if (mask) to.drawImage(o, 0, y, w, t, 0, y, w, t); press(out); yield; }
 }
-function paintLand() {
+// 땅을 그리는 일은 길다. 여러 장면에 나눠 조금씩 그리고(brew), 급하면 끝까지 한 번에 그린다(paintLand)
+let job = null, spare = null; // job: 그리는 중인 땅, spare: 제목 화면에서 미리 만들어 둔 다음 판
+function* survey(r) {
 	if (!table) { let q = 9; table = new Float32Array(65536).map(() => (q = q * 16807 % 2147483647) / 2147483647); }
-	if (!ready(img.t_grass)) return; const MQ = .6, w = LX * 2 * MQ | 0, h = LY * 2 * MQ | 0, sheet = () => { const o = document.createElement('canvas'); o.width = w; o.height = h; const g = o.getContext('2d'); return {o, g, d: g.createImageData(w, h)}; }, S = {moss: sheet(), rock: sheet(), mud: sheet(), shore: sheet(), water: sheet(), shade: sheet(), fog: sheet(), snow: sheet()}, kind = {grass: 0, forest: 1, mountain: 2, water: 3};
+	if (!ready(img.t_grass)) return null; const MQ = .6, w = LX * 2 * MQ | 0, h = LY * 2 * MQ | 0, sheet = () => { const o = document.createElement('canvas'); o.width = w; o.height = h; const g = o.getContext('2d'); return {o, g, d: g.createImageData(w, h)}; }, S = {moss: sheet(), rock: sheet(), mud: sheet(), shore: sheet(), water: sheet(), shade: sheet(), fog: sheet(), snow: sheet()}, kind = {grass: 0, forest: 1, mountain: 2, water: 3};
 	// 무늬는 어느 땅이나 같으니 한 번만 센다. 점마다 도는 곳이라 배열을 새로 만들지 않는다
-	if (!grain) { grain = new Float32Array(w * h * 5); for (let py = 0, a = 0; py < h; py++) for (let px = 0; px < w; px++, a += 5) { const sx = px / MQ - LX, sy = py / MQ - LY, u = sx / TW + sy / TH + HOME, v = sy / TH - sx / TW + HOME; if (Math.max(Math.abs(u - HOME), Math.abs(v - HOME)) > 5.9) continue; const n1 = noise(u * 2.3 + 7, v * 2.3), n2 = noise(u * 6.1, v * 6.1 + 40); grain[a] = n1; grain[a + 1] = n2; grain[a + 2] = noise(u * 19, v * 19 + 9); grain[a + 3] = noise(u * 2.3 + 90, v * 2.3 + 50); grain[a + 4] = (n1 - noise(u * 2.3 + 6.8, v * 2.3 - .1)) * 1.3 + (n2 - noise(u * 6.1 - .3, v * 6.1 + 39.8)) * .5; } }
+	if (!grain) { const grain_ = new Float32Array(w * h * 5); for (let py = 0, a = 0; py < h; py++) { if (py % 6 === 5) yield; for (let px = 0; px < w; px++, a += 5) { const sx = px / MQ - LX, sy = py / MQ - LY, u = sx / TW + sy / TH + HOME, v = sy / TH - sx / TW + HOME; if (Math.max(Math.abs(u - HOME), Math.abs(v - HOME)) > 5.9) continue; const n1 = noise(u * 2.3 + 7, v * 2.3), n2 = noise(u * 6.1, v * 6.1 + 40); grain_[a] = n1; grain_[a + 1] = n2; grain_[a + 2] = noise(u * 19, v * 19 + 9); grain_[a + 3] = noise(u * 2.3 + 90, v * 2.3 + 50); grain_[a + 4] = (n1 - noise(u * 2.3 + 6.8, v * 2.3 - .1)) * 1.3 + (n2 - noise(u * 6.1 - .3, v * 6.1 + 39.8)) * .5; } } grain = grain_; }
 	const G = 24, OFF = 8, map = new Uint8Array(G * G); for (const q of r.t) map[(q.y + OFF) * G + q.x + OFF] = kind[q.g]; const A = {}; for (const k in S) A[k] = S[k].d.data; const {moss, rock, mud, shore, water, shade, fog, snow: ice} = A, m = [0, 0, 0, 0], B = v => v <= 0 ? 0 : v >= 1 ? 255 : 255 * v;
-	for (let py = 0, a = 0, at = 0; py < h; py++) for (let px = 0; px < w; px++, a += 5, at += 4) {
+	for (let py = 0, a = 0, at = 0; py < h; py++) { if (py % 6 === 5) yield; for (let px = 0; px < w; px++, a += 5, at += 4) {
 		const sx = px / MQ - LX, sy = py / MQ - LY, u = sx / TW + sy / TH + HOME, v = sy / TH - sx / TW + HOME, edge = Math.max(Math.abs(u - HOME), Math.abs(v - HOME)); if (edge > 5.9) continue;
 		const n1 = grain[a], n2 = grain[a + 1], n3 = grain[a + 2], uu = u + (n1 - .5) * .5 + (n2 - .5) * .2, vv = v + (grain[a + 3] - .5) * .5 + (n3 - .5) * .07;
 		const i = Math.floor(uu), j = Math.floor(vv), f = ease(clamp((uu - i - .22) / .56)), k = ease(clamp((vv - j - .22) / .56)), z = (j + OFF) * G + i + OFF; m[0] = m[1] = m[2] = m[3] = 0; m[map[z]] += (1 - f) * (1 - k); m[map[z + 1]] += f * (1 - k); m[map[z + G]] += (1 - f) * k; m[map[z + G + 1]] += f * k;
@@ -202,11 +208,17 @@ function paintLand() {
 		shade[at] = 8; shade[at + 1] = 10; shade[at + 2] = 14; shade[at + 3] = B(clamp(.1 - grain[a + 4] * .8 * (1 - wet) + clamp(edge - 2.8) * .12 + clamp((wet - .3) * 5) * (wet < .46 ? .3 : 0)) * .5);
 		fog[at + 3] = B(ease(clamp((5.8 - edge + (n1 - .5) * .7 + (n2 - .5) * .3) / 1.2)));
 		ice[at + 3] = B(wet > .46 ? .42 + n2 * .4 : .34 + n1 * .95 + (n2 - .5) * .5 + (n3 - .5) * .7 - m[1] * .15);
-	}
-	for (const k in S) S[k].g.putImageData(S[k].d, 0, 0); const page = () => { const o = document.createElement('canvas'); o.width = LX * 2 * LQ | 0; o.height = LY * 2 * LQ | 0; return o; }, over = (o, l, how = 'source-over') => { const g = o.getContext('2d'); g.globalCompositeOperation = how; g.imageSmoothingQuality = 'high'; g.drawImage(l.o, 0, 0, o.width, o.height); g.globalCompositeOperation = 'source-over'; };
-	land = page(); lay(land, 'grass', 1.7, '#ffffff'); lay(land, 'moss', 1.9, '#d6dca0', S.moss.o); lay(land, 'mud', 2.1, '#fff0d4', S.mud.o); lay(land, 'rock', 1.8, '#e2e0de', S.rock.o); lay(land, 'shore', 1.5, '#c2b6a2', S.shore.o); over(land, S.water); over(land, S.shade); over(land, S.fog, 'destination-in');
-	white = page(); lay(white, 'snow', 2.2, '#e8eef6'); const g2 = white.getContext('2d'); g2.globalAlpha = .55; over(white, S.shade); g2.globalAlpha = 1; over(white, S.snow, 'destination-in'); over(white, S.fog, 'destination-in'); trails();
+	} }
+	yield; for (const k in S) S[k].g.putImageData(S[k].d, 0, 0); const page = () => { const o = document.createElement('canvas'); o.width = LX * 2 * LQ | 0; o.height = LY * 2 * LQ | 0; return o; }, over = (o, l, how = 'source-over') => { const g = o.getContext('2d'); g.globalCompositeOperation = how; g.imageSmoothingQuality = 'high'; g.drawImage(l.o, 0, 0, o.width, o.height); g.globalCompositeOperation = 'source-over'; };
+	const land = page(), white = page(); yield; yield* lay(land, 'grass', 1.7, '#ffffff'); yield; yield* lay(land, 'moss', 1.9, '#d6dca0', S.moss.o); yield; yield* lay(land, 'mud', 2.1, '#fff0d4', S.mud.o); yield; yield* lay(land, 'rock', 1.8, '#e2e0de', S.rock.o); yield; yield* lay(land, 'shore', 1.5, '#c2b6a2', S.shore.o); yield; over(land, S.water); press(land); yield; over(land, S.shade); press(land); yield; over(land, S.fog, 'destination-in'); press(land); yield;
+	yield; yield* lay(white, 'snow', 2.2, '#e8eef6'); yield; const g2 = white.getContext('2d'); g2.globalAlpha = .55; over(white, S.shade); press(white); yield; g2.globalAlpha = 1; over(white, S.snow, 'destination-in'); press(white); yield; over(white, S.fog, 'destination-in'); press(white); yield; for (const f of [0, 1]) { const o = rim(f); if (o) press(o); yield; } return {r, land, white};
 }
+function lend(o) { if (!o) return; land = o.land; white = o.white; wholeKey = ''; trails(); }
+function paintLand() { const g = job && job.r === r ? job.g : survey(r); job = null; let s; rush = 1; do s = g.next(); while (!s.done); rush = 0; lend(s.value); }
+function brew(q, then) { job = {r: q, g: survey(q), then}; }
+function simmer(ms) { if (!job) return; const end = performance.now() + ms, j = job; do { const s = j.g.next(); if (s.done) { job = null; if (s.value) j.then(s.value); return; } } while (performance.now() < end); }
+// 다음 판의 땅을 미리 만든다. 겨울을 바꿔 고르면 다시 만든다
+function foresee() { if (job && job.r !== r && job.r.level !== book.level) job = null; if (job || !land && !(hurry && ready(img.t_grass)) || set()) return; if (!hurry && (!scene || !(scene.k === 'title' || scene.k === 'end' && scene.t > 1.5))) return; const q = new Realm(Math.random, book.level); spare = null; brew(q, o => { spare = o; }); }
 // 흙길: 집과 밭에서 성까지
 function trails() {
 	const R = roads || document.createElement('canvas'); R.width = LX * 2 * LQ; R.height = LY * 2 * LQ; const g = R.getContext('2d'); g.scale(LQ, LQ); g.lineCap = 'round'; const P = (x, y) => [(x - y) * TW / 2 + LX, (x + y - HOME * 2) * TH / 2 + LY], bump = (x, y) => (noise(x * 5, y * 5) - .5) * .3;
@@ -569,6 +581,6 @@ function step(dt) {
 	const want = scene && scene.show ? (scene.t % LOOP > 5 && scene.t % LOOP < 12.6 ? .95 : 0) : scene && scene.k === 'fall' && !scene.risen && r.winter ? 1.2 : r.winter ? .62 + .14 * r.cold + Math.min(.2, (r.turn - r.frost) * .06) : r.turn === r.frost - 1 ? .14 : 0; snow += (want - snow) * Math.min(1, dt * .9);
 	if (aim) { cam.x += (aim.x - cam.x) * Math.min(1, dt * 5); cam.y += (aim.y - cam.y) * Math.min(1, dt * 5); if (Math.hypot(aim.x - cam.x, aim.y - cam.y) < 2) aim = null; } live(dt); graze(dt); haul(dt); music(dt);
 }
-function frame(now) { const gap = now - was, dt = Math.min(.05, gap / 1000 || 0); was = now; if (gap < 400) pace(gap); step(dt); paint(); requestAnimationFrame(frame); }
-fit(); title(); requestAnimationFrame(frame); Promise.all(Object.keys(img).filter(k => k.startsWith('t_')).map(k => img[k].decode())).then(paintLand);
+function frame(now) { const gap = now - was, dt = Math.min(.05, gap / 1000 || 0); was = now; if (gap < 400) pace(gap); step(dt); foresee(); simmer(hurry ? 80 : land ? 12 : 24); if (hurry) { hurry += gap / 1000; if (set() || hurry > 8) begin(false, true); } if (hurry) { c.fillStyle = 'rgba(6,8,9,.22)'; c.fillRect(0, 0, W, H); } else paint(); requestAnimationFrame(frame); }
+fit(); title(); requestAnimationFrame(frame); Promise.all(Object.keys(img).filter(k => k.startsWith('t_')).map(k => img[k].decode())).then(() => { if (!land && !hurry && !job) brew(r, o => { if (o.r === r) lend(o); }); });
 </script></body></html>
