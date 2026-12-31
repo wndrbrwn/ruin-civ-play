@@ -762,6 +762,14 @@ const nigh = (more = 0) => { const t = r.toll(), a = r.ahead(); return ['food', 
 // 합칠 수 있는 이웃 둘. 한 번에 한 쌍만, 둘 사이 지붕 위에 작은 깃발을 세운다
 function twins() { if (sel || scene || r.phase !== 'play' || r.store.wood < JOIN || dire()) return null; const q = r.t.find(q => !rigs.has(q) && r.pairs(q).some(o => !rigs.has(o))); return q ? [q, r.pairs(q).find(o => !rigs.has(o))] : null; }
 function pennon() { const l = twins(); if (!l) return; const [[x, y], [u, w]] = l.map(pos); flag((x + u) / 2, (y + w) / 2 - 50, 1); }
+// 성당의 다음 층을 올릴 수 있는데 터가 화면 밖이면, 그쪽 가장자리에 판을 건다. 누르면 그리로 간다
+function signpost() {
+	if (sel || scene || !r.canRaise() || r.site.pop > 0 || dire() || r.offer || r.tale) return; const q = r.site, [x, y] = onScreen(q.x, q.y); if (x > 26 && x < W - 26 && y > 130 && y < H - PANEL - 16) return;
+	const s = 58, px = clamp(x, s / 2 + 8, W - s / 2 - 8), py = clamp(y, 190, H - PANEL - s / 2 - 34), k = Math.sin(clock * 4) * 3; box(px - s / 2, py - s / 2, s, s, 1);
+	c.save(); c.beginPath(); c.rect(px - s / 2 + 3, py - s / 2 + 3, s - 6, s - 6); c.clip(); const keep = snow; snow = 0; sprite('work3', px, py + 17, .4, false); snow = keep; /* 다 올린 모습을 걸어 무엇을 짓는지 보인다 */ c.restore();
+	if (ready(img.i_arrow)) { const side = Math.abs(x - px) >= Math.abs(y - py), d = 40, ax = px, ay = side ? py - s / 2 - 16 : py + (y > py ? s / 2 + 18 : -s / 2 - 18); c.save(); c.translate(ax + (side ? k * Math.sign(x - px) : 0), ay + (side ? 0 : k)); c.rotate(side ? (x > px ? -Math.PI / 2 : Math.PI / 2) : y > py ? 0 : Math.PI); c.drawImage(img.i_arrow, -d / 2, -d / 2, d, d); c.restore(); }
+	button(px - s / 2, py - s / 2 - 30, s, s + 34, () => { sound('tap'); aim = look(q); strayed = true; sel = q; });
+}
 function flag(x, y, z) { const u = 1.5 * z; c.fillStyle = '#1a120b'; c.fillRect(x - u, y - 20 * u, u * 2, 20 * u); c.fillStyle = '#7a5c38'; c.fillRect(x - u * .5, y - 20 * u, u, 20 * u); c.fillStyle = '#d6a94e'; c.fillRect(x - u, y - 21.5 * u, u * 2, u * 1.5); for (let i = 0; i < 14; i++) { const w = Math.sin(clock * 5 - i * .55) * i * .13, k = Math.cos(clock * 5 - i * .55) * .5 + .5, cut = Math.max(0, i - 9) * .8, a = x + u * (1 + i), b = y + u * (w - 19); c.fillStyle = k > .55 ? '#9c2f28' : '#74201c'; c.fillRect(a, b, u + .3, u * (5 - cut)); c.fillStyle = k > .55 ? '#cdbb92' : '#9c8c69'; c.fillRect(a, b + u * (5 + cut), u + .3, u * (4 - cut)); } }
 // 성 옆에 쌓인 살림. 창고의 수가 늘면 더미가 자라고, 다 쓰면 사라진다
 const HEAPS = ['wood', 'food', 'stone'], pileOf = n => n < 6 ? 0 : n < 25 ? 1 : n < 55 ? 2 : 3; let heapOf = null, heapMap = 0, heapAt = [];
@@ -993,7 +1001,7 @@ function gained() {
 	for (const f of fx) if (f.t >= 0 && (f.w || f.icon)) { const [x, y] = place(f.x, f.y), k = clamp(f.t * 1.3); c.globalAlpha = clamp(2.6 - f.t * 2); if (f.icon && !f.w) { c.globalAlpha *= .8; icon(f.icon, x, y - 34 - 14 * k, 13); } else { text(f.w, x - (f.icon ? 7 : 0), y - 40 - 26 * k, 17, f.col, 'center', true); if (f.icon) icon(f.icon, x + 12, y - 41 - 26 * k, 15); } c.globalAlpha = 1; }
 }
 const lens = () => { if (zoom !== 1) { c.translate(W / 2, midY()); c.scale(zoom, zoom); c.translate(-W / 2, -midY()); } };
-function paint() { c.setTransform(scale, 0, 0, scale, 0, 0); hits = []; const jx = shake > .3 ? rnd(-.5, .5) * shake : 0, jy = shake > .3 ? rnd(-.5, .5) * shake : 0; c.save(); c.translate(jx, jy); lens(); world(); c.restore(); dusk();c.drawImage(back('edge', g => { g.scale(80 / W, 160 / H); const d = g.createRadialGradient(W / 2, H * .4, 170, W / 2, H * .4, H * .62); d.addColorStop(0, 'rgba(0,0,0,0)'); d.addColorStop(1, 'rgba(4,6,8,.42)'); g.fillStyle = d; g.fillRect(0, 0, W, H); }), -20, -20, W + 40, H + 40); c.save(); c.translate(jx, jy); lens(); gained(); c.restore(); if (!scene) { upper(); panel(); coach(); flight(); if (r.offer) council(); else if (r.tale && busy < -.25) tell2(); else banner(); } else stage(); }
+function paint() { c.setTransform(scale, 0, 0, scale, 0, 0); hits = []; const jx = shake > .3 ? rnd(-.5, .5) * shake : 0, jy = shake > .3 ? rnd(-.5, .5) * shake : 0; c.save(); c.translate(jx, jy); lens(); world(); c.restore(); dusk();c.drawImage(back('edge', g => { g.scale(80 / W, 160 / H); const d = g.createRadialGradient(W / 2, H * .4, 170, W / 2, H * .4, H * .62); d.addColorStop(0, 'rgba(0,0,0,0)'); d.addColorStop(1, 'rgba(4,6,8,.42)'); g.fillStyle = d; g.fillRect(0, 0, W, H); }), -20, -20, W + 40, H + 40); c.save(); c.translate(jx, jy); lens(); gained(); c.restore(); if (!scene) { signpost(); upper(); panel(); coach(); flight(); if (r.offer) council(); else if (r.tale && busy < -.25) tell2(); else banner(); } else stage(); }
 
 // ---- 손가락
 let hold = null; const at = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
