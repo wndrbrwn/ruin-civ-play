@@ -195,7 +195,7 @@ if (typeof module !== 'undefined') module.exports = {DEAD, HERO, DIKE, FIRE, LAW
 const img = {}; for (const k in PICS) { img[k] = new Image(); img[k].src = PICS[k]; }
 const afar = new Set(LATE), late = (k, d) => { const i = img[k] = new Image(); i.onload = i.onerror = () => afar.delete(k); i.src = d; }, lacks = s => { for (const k of afar) if (k.startsWith(s)) return true; return false; }; // 아직 오지 않은 그림. 노는 동안 뒤에서 온다
 const W = 412, TW = 108, TH = TW * .5454, K = TW / 278.5, PANEL = 196, UNIT = 196.9 * K, HOME = 3; let H = 860, scale = 1;
-const cv = document.getElementById('c'), c = cv.getContext('2d');
+const cv = document.getElementById('c'), c = cv.getContext('2d'), pen = c;
 const INK = '#ebe0c6', DIM = '#a1967f', GOLD = '#e9b95a', RED = '#e2583f', ICE = '#9cc9dc', JADE = '#79dcc0';
 let strayed = false; // 사람을 보러 화면이 저절로 옮겨 갔다. 턴을 끝내면 마을로 돌아온다
 let ebb = 0; const HUG = 1.55, hug = () => r.phase === 'play' && !r.foe && r.t.filter(q => q.b && q.b !== 'hall').length < 3 && !r.t.some(q => (q.b || r.worker(q)) && r.far(q, r.home) > 1), nigher = () => hug() ? HUG : NEAR; /* 마을이 작을 때는 바짝 다가가 본다. 자라면 물러난다 */ const NEAR = 1.28; // 평소 보는 거리. 사람이 일하는 모습이 보일 만큼 가깝다
@@ -306,7 +306,7 @@ function trails() {
 }
 
 // 땅과 길과 눈을 한 장으로 합쳐 두고, 바뀔 때만 다시 합친다
-let whole = null, wholeKey = '', roadNo = 0; function ground() { const k = Math.round(clamp(snow, 0, 1.4) * 24) + '/' + roadNo; if (k === wholeKey) return whole; whole ||= document.createElement('canvas'); if (whole.width !== land.width) { whole.width = land.width; whole.height = land.height; } wholeKey = k; const g = whole.getContext('2d'); g.globalAlpha = 1; g.clearRect(0, 0, whole.width, whole.height); g.drawImage(land, 0, 0); g.drawImage(roads, 0, 0); if (snow > 0) { g.globalAlpha = clamp(snow); g.drawImage(white, 0, 0); g.globalAlpha = clamp(snow) * .55; g.drawImage(roads, 0, 0); } // 다닌 길은 눈이 밟혀 흙이 비친다
+let whole = null, wholeKey = '', roadNo = 0; function ground() { if (sow(land, '') | (snow > 0 && !(job && job.r === r) && sow(white, 's_'))) wholeKey = ''; const k = Math.round(clamp(snow, 0, 1.4) * 24) + '/' + roadNo; if (k === wholeKey) return whole; whole ||= document.createElement('canvas'); if (whole.width !== land.width) { whole.width = land.width; whole.height = land.height; } wholeKey = k; const g = whole.getContext('2d'); g.globalAlpha = 1; g.clearRect(0, 0, whole.width, whole.height); g.drawImage(land, 0, 0); g.drawImage(roads, 0, 0); if (snow > 0) { g.globalAlpha = clamp(snow); g.drawImage(white, 0, 0); g.globalAlpha = clamp(snow) * .55; g.drawImage(roads, 0, 0); } // 다닌 길은 눈이 밟혀 흙이 비친다
 	 return whole; }
 
 let palls = null; function pall(g, n0) { // 마을에서 멀어질수록 숲이 어둠에 잠긴다. 지도가 허공에 뜬 조각으로 보이지 않게
@@ -314,10 +314,17 @@ let palls = null; function pall(g, n0) { // 마을에서 멀어질수록 숲이 
 	const x = W / 2 - cam.x + 20 - w / 2, y = (H - PANEL) / 2 + 34 - cam.y + 20 - h / 2; g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.drawImage(palls, x / n0, y / n0, w / n0, h / n0); /* 이미 있는 그늘 막에 함께 칠한다. 막을 하나 더 덮으면 휴대폰이 느려진다 */
 }
 // 지도 밖은 빈 어둠이 아니라 숲과 산이다. 뒤쪽은 건물 뒤에, 앞쪽은 건물 앞에 한 장씩 그려 둔다
-const rims = [null, null]; function rim(front, ox, oy) { // 안쪽 숲과 같은 그림을 같은 촘촘함으로 하나씩 찍는다. 한 장에 모아 늘리면 가장자리만 흐려진다
+const sown = new WeakSet(); function sow(o, pre) { // 어둠에 잠긴 먼 숲은 움직이지 않는다. 땅과 눈 그림에 한 번만 심어 두고 장면마다 찍지 않는다
+	if (sown.has(o)) return 0; const l = [copse(0), copse(1)].flat().filter(q => q[5]); if (!l.every(q => ready(img[pre + q[0]]))) return 0; sown.add(o); const g = o.getContext('2d'); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingQuality = 'high'; for (const [k, x, y, z] of l) { g.setTransform(LQ, 0, 0, LQ, x * LQ, y * LQ); stamp(pre + k, K * z, g); } g.restore(); return 1;
+}
+const rims = [null, null]; function copse(front) {
 	if (!rims[front]) { const E = HOME * 2 + 1, at = [], l = ['forest', 'mountain'].flatMap(g => ['', 2, 3, 4].map(v => g + v)); for (let i = -7; i <= E + 7; i++) for (let j = -7; j <= E + 7; j++) if ((i < 0 || j < 0 || i >= E || j >= E) && Math.abs(i - j) < 10 && Math.abs(i + j - HOME * 2) < 13) if ((i >= E || j >= E ? 1 : 0) === front) at.push([i, j]); at.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
-		rims[front] = at.map(([i, j]) => { const n = noise(i * 3.7 + 20, j * 5.3 + 30), m = noise(i * 7.1 + 60, j * 2.9 + 11), far = Math.max(-i, -j, i - E + 1, j - E + 1) > 2, h = !front && n > (far ? .8 : .62); return [l[(h ? 4 : 0) + (m * 97 % 1 * 4 | 0)], (i - j) * TW / 2 + LX + (m - .5) * 26, (i + j - HOME * 2) * TH / 2 + LY + (n - .5) * 14, h ? 1.24 + m * .22 : (far ? 1 : .84) + n * .2, far]; }); }
-	const cx = W / 2, cy = (H - PANEL) / 2 + 34, w = W / 2 / zoom, h = H / 2 / zoom; for (const [k, x, y, z, far] of rims[front]) { const a = x + ox, b = y + oy, m = SW * K * z; if (Math.abs(a - cx) < w + m / 2 && b > cy - h - m * .3 - 60 && b - m * .75 < cy + h + 60) { { const s = k[0] === 'f' && !far ? breeze(x, y) : 0; /* 어둠에 잠긴 먼 나무는 흔들어도 보이지 않는다 */ if (Math.abs(s) > .003) { c.save(); c.transform(1, 0, -s, 1, s * b, 0); sprite(k, a, b, z); c.restore(); } else sprite(k, a, b, z); } if (gloam > .02 && !far && k[0] === 'f') haar(a, b, 1.1, Math.abs(x * 7 + y * 3) / 40); } }
+		rims[front] = at.map(([i, j]) => { const n = noise(i * 3.7 + 20, j * 5.3 + 30), m = noise(i * 7.1 + 60, j * 2.9 + 11), away = Math.max(-i, -j, i - E + 1, j - E + 1), far = away > 2, h = !front && n > (far ? .8 : .62); return [l[(h ? 4 : 0) + (m * 97 % 1 * 4 | 0)], (i - j) * TW / 2 + LX + (m - .5) * 26, (i + j - HOME * 2) * TH / 2 + LY + (n - .5) * 14, h ? 1.24 + m * .22 : (far ? 1 : .84) + n * .2, far, away > 2 + front]; }); } /* 앞쪽은 한 줄 더 바깥부터 심는다. 가까운 나무의 그림자가 먼 나무 위에 검게 얹히지 않게 */
+	return rims[front];
+}
+function rim(front, ox, oy) { // 안쪽 숲과 같은 그림을 같은 촘촘함으로 하나씩 찍는다. 한 장에 모아 늘리면 가장자리만 흐려진다
+	const still = sown.has(land) && (snow <= .02 || sown.has(white));
+	const cx = W / 2, cy = (H - PANEL) / 2 + 34, w = W / 2 / zoom, top = scene ? cy - H / 2 / zoom - 60 : cy - (cy - 70) / zoom, low = scene ? cy + H / 2 / zoom + 60 : cy + (H - PANEL + 14 - cy) / zoom; /* 위 띠와 아래 판에 가려질 나무는 그리지 않는다 */ for (const [k, x, y, z, far, fixed] of copse(front)) { if (fixed && still) continue; const a = x + ox, b = y + oy, m = SW * K * z; if (Math.abs(a - cx) < w + m / 2 && b > top - m * .3 && b - m * .75 < low) { { const s = k[0] === 'f' && !far ? breeze(x, y) : 0; /* 어둠에 잠긴 먼 나무는 흔들어도 보이지 않는다 */ if (Math.abs(s) > .003) { c.save(); c.transform(1, 0, -s, 1, s * b, 0); sprite(k, a, b, z); c.restore(); } else sprite(k, a, b, z); } if (gloam > .02 && !far && k[0] === 'f') haar(a, b, 1.1, Math.abs(x * 7 + y * 3) / 40); } }
 }
 
 // ---- 홍수: 온통 물인 그림을 잠긴 칸 모양으로 오려 얹는다
@@ -389,7 +396,7 @@ function lines(s, x, y, w, size, col, align = 'center') { c.font = `600 ${size}p
 const backs = {}; function back(k, f, w = 80, h = 160) { if (!backs[k] || backs[k].h !== H || backs[k].width !== w) { const o = document.createElement('canvas'); o.width = w; o.height = h; o.h = H; f(o.getContext('2d')); backs[k] = o; } return backs[k]; }
 const ready = i => i && i.complete && i.naturalWidth;
 const SW = 432, AX = 216, AY = 312; // 그림 한 장의 크기와 땅 한가운데. 그림자는 그림 안에 구워져 있다
-const snug = {}; function stamp(k, m) { // 그림의 빈 여백은 그리지 않는다. 여백은 처음 한 번만 잰다
+const snug = {}; function stamp(k, m, c = pen) { // 그림의 빈 여백은 그리지 않는다. 여백은 처음 한 번만 잰다
 	const i = img[k]; let b = snug[k]; if (!b) { const n = 108, o = document.createElement('canvas'); o.width = o.height = n; const g = o.getContext('2d', {willReadFrequently: true}); g.drawImage(i, 0, 0, n, n); const d = g.getImageData(0, 0, n, n).data; let l = n, t = n, e = 0, f = 0; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (d[(y * n + x) * 4 + 3]) { l = Math.min(l, x); e = Math.max(e, x); t = Math.min(t, y); f = Math.max(f, y); } l = Math.max(0, l - 1) / n; t = Math.max(0, t - 1) / n; b = snug[k] = [l, t, Math.max(.01, Math.min(1, (e + 2) / n) - l), Math.max(.01, Math.min(1, (f + 2) / n) - t)]; }
 	const w = SW * m, p = i.naturalWidth; c.drawImage(i, b[0] * p, b[1] * p, b[2] * p, b[3] * p, -AX * m + b[0] * w, -AY * m + b[1] * w, b[2] * w, b[3] * w);
 }
