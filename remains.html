@@ -896,21 +896,22 @@ const whisper = () => hint === 3 && !dire() && chilly() ? 'A hearth beside your 
 // 첫 나라의 가르침: 화살 하나가 지금 누를 곳을 가리키고, 한 줄만 말한다. 스스로 해야 넘어간다
 let loafed = 0; // 모두 일하던 마지막 턴. 이 뒤로 한 턴이 넘게 노는 사람이 있으면 다시 가리킨다
 function lesson() {
-	if (scene || r.phase !== 'play' || r.nation > 2 || r.offer || r.tale || busy > 0 || book.best) return null;
+	if (scene || r.phase !== 'play' || r.offer || r.tale || busy > 0 || book.best) return null;
 	const free = r.idle().length, sent = r.people.length - free, seen = q => { const [x, y] = onScreen(q.x, q.y); return x > 24 && x < W - 24 && y > 150 && y < H - PANEL - 26; }, close = f => r.t.filter(q => f(q) && seen(q)).sort((a, b) => r.far(a, r.home) - r.far(b, r.home) || a.r - b.r)[0];
 	if (!free || loafed > r.turn) loafed = r.turn;
 	const flood = r.tide();
 	const waits = () => { // 한 턴을 꼬박 논 사람이 있으면 지금 모자란 것을 가리킨다
 		if (!free || r.turn <= loafed + 1) return null; const l = r.gather().food < r.people.length + 1 ? ['food', 'stone', 'wood'] : ['stone', 'food', 'wood']; if (sel) return sel !== r.home && r.job(sel) && r.job(sel) !== 'wake' && !r.worker(sel) ? {card: 'send', s: 'Send someone'} : null;
 		for (const dry of r.nation > 1 ? [1, 0] : [0]) for (const j of l) { const q = close(q => r.job(q) === j && !r.worker(q) && r.yield(q) > 0 && !flood.includes(q) && !(dry && q.g !== 'mountain' && r.near(q).some(p => r.sea(p) || flood.includes(p)))); /* 물가는 곧 잠기니 마른 땅부터 */ if (q) return {q, s: `${r.idle()[0].name} has no work. Tap here`}; } return null; };
-	if (r.nation === 2 && !book.fled && !dire()) { // 처음으로 다음 턴에 물에 잠길 자리에 사람이 있으면, 그 사람을 빼는 것부터 가리킨다
+	if (r.nation > 1 && !dire()) { // 한 번 이길 때까지, 다음 턴에 물에 잠길 자리에 사람이 있으면, 그 사람을 빼는 것부터 가리킨다
 		const wet = q => flood.includes(q) && r.worker(q), q = close(wet); if (sel && wet(sel)) return {card: 'back', s: 'Call them back'}; if (q && !sel) return {q, s: `${r.worker(q).name} will drown. Tap here`}; }
-	if (r.nation === 2 && r.foe) { // 죽은 이를 처음 막을 때까지, 사람을 세울 두 자리를 차례로 가리킨다. 죽은 이가 디딜 칸은 나중이다
-		if (book.laid || r.rest) return null;
+	if (r.nation > 1 && r.foe) { // 죽은 이를 처음 막을 때까지, 사람을 세울 두 자리를 차례로 가리킨다. 죽은 이가 디딜 칸은 나중이다
+		if (r.rest || book.laid && !dire()) return null; /* 막아 본 뒤에는 누가 죽게 될 때만 */
 		if (free + r.guard() < 2) { const far = q => r.worker(q) && r.far(q, r.foe.c) !== 1; if (!dire()) return null; if (sel) return far(sel) ? {card: 'back', s: 'Call them back'} : null; // 모두 일하는데 죽은 이가 코앞이면, 벌이가 적은 사람부터 불러들이게 한다
 			const q = r.t.filter(q => far(q) && seen(q)).sort((a, b) => r.yield(a, r.worker(a)) - r.yield(b, r.worker(b)))[0]; return q ? {q, s: `The dead are close. Tap ${r.worker(q).name}`} : null; }
 		const by = q => r.far(q, r.foe.c) === 1 && r.job(q) && !r.worker(q), path = r.step(); if (sel) return by(sel) ? {card: 'send', s: 'Send someone'} : null;
 		const q = close(q => by(q) && q !== path) || close(by); return q ? {q, s: r.guard() ? 'One more here' : 'Hold the dead. Tap here'} : null; }
+	if (r.nation > 2) return waits();
 	if (r.nation === 2) { // 처음으로 돌아온 나라: 앞 나라가 남긴 폐허를 되살리는 법을 한 번 가리킨다
 		if (book.raised) return waits(); if (!free || r.t.some(q => q.ruin && r.worker(q))) return null; if (sel) return sel.ruin && r.job(sel) === 'wake' ? {card: 'send', s: 'Send someone'} : null;
 		const q = close(q => q.ruin && r.job(q) === 'wake'); return q ? {q, s: 'You left this. Tap it'} : null; }
@@ -963,7 +964,7 @@ function panel() {
 		if (r.canDam(q)) { const {cost, can} = r.canDam(q); title = 'The river takes this next'; out.push({w: 124, draw: (x, w2) => { const m = x + w2 / 2, keep = snow; snow = 0; c.save(); c.beginPath(); c.rect(x + 2, ty + 2, w2 - 4, 76); c.clip(); sprite('dike3', m + 21, ty + 34, 1, false); c.restore(); snow = keep; text(w2 < 100 ? 'Dyke' : 'Raise a dyke', m, ty + 88, 14, INK); if (w2 >= 118) text('Water goes elsewhere', m, ty + 107, 11.5, '#ffe3a3'); price(x, w2, 'stone', cost, can); }, on: can, fn: () => dam(q)}); }
 		if (r.firm(q)) { const {cost, can} = r.firm(q), by = r.near(q).some(z => r.sea(z)) && r.flood < 99 && !r.winter, mate = r.near(q).some(z => z.b === q.b && z.m === 'stone' && !z.great); out.push({w: 150, draw: (x, w2) => { const m = x + w2 / 2, keep = snow; snow = 0; c.save(); c.beginPath(); c.rect(x + 2, ty + 2, w2 - 4, 76); c.clip(); sprite(q.b + '_s', m, ty + 62, .7, false); c.restore(); snow = keep; text('Rebuild in stone', m, ty + 88, 14, INK); text(by ? 'Holds back the water' : mate ? 'Then join the two' : r.nation < 3 ? 'Its ruin will remain' : 'Two side by side can join', m, ty + 107, 11.5, '#ffe3a3'); price(x, w2, 'stone', cost, can); }, on: can, fn: () => harden(q)}); }
 		if (r.pairs(q).length) { const can = r.store.wood >= JOIN; out.push({w: 150, draw: (x, w2) => { const m = x + w2 / 2, keep = snow; snow = 0; c.save(); c.beginPath(); c.rect(x + 2, ty + 2, w2 - 4, 76); c.clip(); for (const d of [-26, 26]) sprite(q.b + '_s', m + d, ty + 62, .62, false); c.restore(); snow = keep; text('Join them', m, ty + 88, 16, INK); text(`Great ${q.b}: ${{house: 'room for ' + (6 + r.has('beds')), mill: '+2 beside it', hearth: 'warms further'}[q.b]}`, m, ty + 107, 11.5, '#ffe3a3'); price(x, w2, 'wood', JOIN, can); }, on: can, fn: () => fuse(q)}); }
-		if (w) out.push({id: 'back', w: 92, draw: (x, w2) => { face(w, x + w2 / 2 - 26, ty + 8, 52, true); text('Call back', x + w2 / 2, ty + 96, 14, INK); if (n) { text('+' + n, x + w2 / 2 - 8, ty + 120, 17, GOLD); icon(job, x + w2 / 2 + 14, ty + 119, 16); } }, on: true, fn: () => { if (r.nation === 2 && !book.fled && r.tide().includes(q)) { book.fled = 1; loafed = r.turn - 2; /* 빼낸 사람은 바로 마른 일터로 보내게 가리킨다 */ } r.recall(q); sound('tap'); sel = null; }});
+		if (w) out.push({id: 'back', w: 92, draw: (x, w2) => { face(w, x + w2 / 2 - 26, ty + 8, 52, true); text('Call back', x + w2 / 2, ty + 96, 14, INK); if (n) { text('+' + n, x + w2 / 2 - 8, ty + 120, 17, GOLD); icon(job, x + w2 / 2 + 14, ty + 119, 16); } }, on: true, fn: () => { if (r.nation > 1 && r.tide().includes(q)) { loafed = r.turn - 2; /* 빼낸 사람은 바로 마른 일터로 보내게 가리킨다 */ } r.recall(q); sound('tap'); sel = null; }});
 		else if (job) { const free = r.idle().length; out.push({id: 'send', w: build.length ? 60 : 150, draw: (x, w2) => { const m = x + w2 / 2; icon('folk', m, ty + 30, 32); text(job === 'wake' ? 'Raise it' : 'Send', m, ty + 64, 15, INK); if (job === 'wake') { icon('food', m + 14, ty + 98, 18); text('+' + CELLAR, m - 8, ty + 99, 19, JADE); } else { text('+' + n, m - 9, ty + 99, 22, n ? '#ffd888' : '#d0705c'); icon(job, m + 14, ty + 98, 18); } if (!free) text('No one free', m, ty + 126, 10, '#e0906a'); }, on: free > 0, fn: () => send(q) }); }
 		for (const b of ['field', 'house', 'mill', 'hearth']) { const o = build.filter(z => z.b === b); if (o.length) out.push({w: 50, b, o}); }
 		const wide = out.reduce((a, o) => a + o.w, 0) + (out.length - 1) * 5, k = Math.min(1, room / wide); let x = 10; cards.at = {};
