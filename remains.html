@@ -697,9 +697,12 @@ function stand(q, k) { if (razed(q)) { collapse(q, k); return; } const [x, y] = 
 	else if (q.b && q.b !== 'field' && q.pop > 0) { c.globalAlpha = 1; c.save(); c.beginPath(); c.moveTo(x - 120, y - 260); c.lineTo(x + 120, y - 260); c.lineTo(x + 120, y); c.ellipse(x, y, 120, 45, 0, 0, Math.PI); c.closePath(); c.clip(); sprite(k, x, y + ease(q.pop) * (q.great || q.b === 'hall' ? 96 : 58) * z, z); c.restore(); } // 건물은 땅에서 솟는다
 	else sprite(k, x, y, q.site ? z * 1.12 : z, k[0] !== 'b' && k[0] !== 'o' && k !== 'field' && k !== 'work0', flip); c.globalAlpha = 1; if (q.fire) pyre(q, k, x, y, z); if (q.b === 'hearth') fire(x + (q.great ? 2.8 : 5.4) * z, y + (q.great ? 1.9 : 3) * z, q.great ? q.pop > 0 ? .01 : 2 : 1.1); if (q.b === 'hearth' || q.b === 'house' || q.b === 'hall') for (let i = 0; i < 3; i++) { const t = (clock * .22 + i / 3 + q.r) % 1; light(x + 12 * z + t * 24, y - 44 * z - t * 42, 7 + t * 18, .34 * Math.min(1, t * 6) * (1 - t), 3); } c.globalAlpha = 1; }
 const soon = p => { const l = r.climb(p); return l && l.now === l.of - 1; }; // 막대는 고른 사람과 이번 턴에 이름을 얻을 사람만
-function steps(p, x, y) { // 다음 이름까지 남은 턴. 깜박이는 칸은 이번 턴에 찬다
-	const l = r.climb(p); if (!l) return; const w = l.of > 3 ? 4 : 6, n = l.of * w, x0 = x - n / 2; c.fillStyle = 'rgba(8,9,9,.8)'; c.fillRect(x0 - 1.5, y - 3, n + 2, 6);
-	for (let i = 0; i < l.of; i++) { c.globalAlpha = i === l.now ? .45 + .4 * Math.sin(clock * 5) : 1; c.fillStyle = i < l.now ? '#f0b94e' : i === l.now ? '#ffe2a0' : '#3b3a34'; c.fillRect(x0 + i * w, y - 1.5, w - 1, 3); } c.globalAlpha = 1; if (l.now === l.of - 1) icon(l.to, x0 + n + 7, y, 11);
+// 홈을 새긴 셈 막대. 거친 나무에 판 홈을 놋쇠로 채운다. 홈의 끝은 칼로 판 듯 비뚤다
+function incise(a, y, w, h, col, n = 0) { const e = i => (noise(a * .7 + i * 3.1 + n, 6) - .5) * h * .34, cut = (d, k) => { c.beginPath(); c.moveTo(a + e(1) + d, y - h / 2 + e(2) + d); c.lineTo(a + w * .5, y - h / 2 + e(3) + d); c.lineTo(a + w + e(4) - d, y - h / 2 + e(5) + d); c.lineTo(a + w + e(6) - d, y + h / 2 * k + e(7) - d); c.lineTo(a + w * .45, y + h / 2 * k + e(8) - d); c.lineTo(a + e(9) + d, y + h / 2 * k + e(10) - d); c.closePath(); c.fill(); }; c.fillStyle = '#100a05'; cut(0, 1); if (col) { c.fillStyle = col[1]; cut(h * .1, 1); c.fillStyle = col[0]; cut(h * .1, .1); } }
+const BRASS = ['#e8bd63', '#a8772c'];
+function steps(p, x, y) { // 다음 이름까지 남은 턴. 깜박이는 홈은 이번 턴에 찬다
+	const l = r.climb(p); if (!l) return; const w = l.of > 3 ? 4 : 6, n = l.of * w, x0 = x - n / 2; pole(x0 - 3, y + .3, x0 + n + 2, y - .3, 6.6, n);
+	for (let i = 0; i < l.of; i++) { incise(x0 + i * w, y, w - 1.3, 3.6, i < l.now ? BRASS : null, i); if (i === l.now) { const a = c.globalAlpha; c.globalAlpha = a * (.45 + .4 * Math.sin(clock * 5)); incise(x0 + i * w, y, w - 1.3, 3.6, ['#fff0c4', '#e0b45a'], i); c.globalAlpha = a; } } if (l.now === l.of - 1) icon(l.to, x0 + n + 8, y, 11);
 }
 function fire(x, y, s) { // 화덕의 불길. 혀 다섯이 제각기 흔들린다
 	s *= 1 - .5 * storm();
@@ -856,7 +859,7 @@ function heaps() { // 성 둘레에서 나무와 집에 가리지 않는 자리 
 		heapAt = []; for (const o of l.sort((a, b) => a.bad - b.bad)) if (heapAt.length < 3 && heapAt.every(p => Math.hypot(p.x - o.x, p.y - o.y) > .42)) heapAt.push(o); }
 	return HEAPS.map((k, i) => ({k, n: heapAt[i] ? pileOf(shown[k]) : 0, ...heapAt[i]})).filter(o => o.n);
 }
-function dawn() { const [x, y0] = pos(r.home), y = y0 - [70, 98, 112][Math.min(2, r.age)], w = 44, now = nigh(), then = nigh(1); c.fillStyle = 'rgba(8,8,8,.78)'; c.beginPath(); c.rect(x - w / 2 - 2, y - 4, w + 4, 8); c.fill(); c.fillStyle = '#d6a94e'; c.globalAlpha = .38 + .2 * Math.sin(clock * 3); if (then > now) c.fillRect(x - w / 2 + w * now, y - 2, w * (then - now), 4); c.globalAlpha = 1; c.fillRect(x - w / 2, y - 2, w * now, 4); flag(x + w / 2 + 4, y + 5, then >= 1 ? 1 : .75); }
+function dawn() { const [x, y0] = pos(r.home), y = y0 - [70, 98, 112][Math.min(2, r.age)], w = 44, now = nigh(), then = nigh(1); pole(x - w / 2 - 5, y + .4, x + w / 2 + 6, y - .4, 8.4, 4); incise(x - w / 2, y, w, 4.6, null); if (then > now) { c.globalAlpha = .4 + .2 * Math.sin(clock * 3); incise(x - w / 2, y, w * then, 4.6, BRASS); c.globalAlpha = 1; } if (now > .03) incise(x - w / 2, y, w * now, 4.6, BRASS); flag(x + w / 2 + 4, y + 5, then >= 1 ? 1 : .75); }
 // 위쪽 판. 아래와 같은 통나무 하나에 쇠띠를 둘렀다. 칸은 상자가 아니라 끌로 판 금으로 나눈다
 function lintel() {
 	const o = img.ui_oak; if (ready(o)) { c.drawImage(o, 0, 0, o.naturalWidth, o.naturalHeight * .42, 0, 0, W, 84); c.globalCompositeOperation = 'lighter'; c.fillStyle = 'rgba(58,36,16,.42)'; c.fillRect(0, 0, W, 84); c.globalCompositeOperation = 'source-over'; } else { c.fillStyle = '#231b13'; c.fillRect(0, 0, W, 84); }
