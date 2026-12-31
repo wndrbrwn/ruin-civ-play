@@ -909,7 +909,7 @@ function lesson() {
 	if (r.nation > 1 && !dire()) { // 한 번 이길 때까지, 다음 턴에 물에 잠길 자리에 사람이 있으면, 그 사람을 빼는 것부터 가리킨다
 		const wet = q => flood.includes(q) && r.worker(q), q = close(wet); if (sel && wet(sel)) return {card: 'back', s: 'Call them back'}; if (q && !sel) return {q, s: `${r.worker(q).name} will drown. Tap here`}; }
 	if (r.nation > 1 && r.foe) { // 죽은 이를 처음 막을 때까지, 사람을 세울 두 자리를 차례로 가리킨다. 죽은 이가 디딜 칸은 나중이다
-		if (r.rest || book.laid && !dire()) return null; /* 막아 본 뒤에는 누가 죽게 될 때만 */
+		if (r.rest || book.laid && !dire()) return walls(); /* 막아 본 뒤에는 누가 죽게 될 때만. 급하지 않으면 죽은 이가 있어도 성당은 올린다 */
 		const by = q => r.far(q, r.foe.c) === 1 && r.job(q) && !r.worker(q) && !flood.includes(q), path = r.step(); /* 곧 잠길 칸에는 세우지 않는다. 물이 사람을 데려간다 */ if (r.t.filter(q => by(q) && seen(q)).length < 2 - r.guard()) return null;
 		if (free + r.guard() < 2) { const far = q => r.worker(q) && r.far(q, r.foe.c) !== 1; if (!dire()) return null; if (sel) return far(sel) ? {card: 'back', s: 'Call them back'} : null; // 모두 일하는데 죽은 이가 코앞이면, 벌이가 적은 사람부터 불러들이게 한다
 			const q = r.t.filter(q => far(q) && seen(q)).sort((a, b) => r.yield(a, r.worker(a)) - r.yield(b, r.worker(b)))[0]; return q ? {q, s: `The dead are close. Tap ${r.worker(q).name}`} : null; }
@@ -917,8 +917,8 @@ function lesson() {
 		const q = close(q => by(q) && q !== path) || close(by); return q ? {q, s: r.guard() ? 'One more here' : 'Hold the dead. Tap here'} : null; }
 	if (r.nation > 2) return walls() || waits();
 	if (r.nation === 2) { // 처음으로 돌아온 나라: 앞 나라가 남긴 폐허를 되살리는 법을 한 번 가리킨다
-		if (book.raised) return walls() || waits(); if (!free || r.t.some(q => q.ruin && r.worker(q))) return null; if (sel) return sel.ruin && r.job(sel) === 'wake' ? {card: 'send', s: 'Send someone'} : null;
-		const q = close(q => q.ruin && r.job(q) === 'wake'); return q ? {q, s: 'You left this. Tap it'} : null; }
+		if (book.raised) return walls() || waits(); if (!free || r.t.some(q => q.ruin && r.worker(q))) return walls(); if (sel && sel.ruin && r.job(sel) === 'wake') return {card: 'send', s: 'Send someone'};
+		const q = close(q => q.ruin && r.job(q) === 'wake'); return q && !sel ? {q, s: 'You left this. Tap it'} : walls() || waits(); /* 되살릴 것이 없으면 다음 안내로 */ }
 	if (hint === 0) {
 		if (sel && free && r.job(sel) && !r.worker(sel)) return {card: 'send', s: 'Send someone'};
 		const open = j => close(q => r.job(q) === j && !r.worker(q)), q = free && (open(sent % 2 ? 'food' : 'wood') || open('food') || open('wood') || open('stone')); if (!q) return {end: 1, s: 'End the turn'};
