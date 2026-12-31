@@ -983,11 +983,13 @@ function strand(y, t) {
 }
 // 무엇에 몇이나 죽었는지. 많은 것부터 적는다
 const toll = dead => { const n = {}; for (const p of dead) { const k = {starved: 'starved', froze: 'froze', drowned: 'drowned', slain: 'slain by the dead'}[p.how] || 'lost'; n[k] = (n[k] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, i]) => `${i} ${k}`).join(', '); };
-const glance = q => { const [x, y] = onScreen(q.x, q.y); return x > 50 && x < W - 50 && y > 130 && y < H - PANEL - 40 ? aim : look(q); }; // 이미 보이는 곳이면 화면을 옮기지 않는다
+// 본채를 가운데 둔 화면에서 그곳이 들어올 만큼만 옮긴 자리
+const tuck = (q, top, low) => { const a = look(q), h = look(r.home); return {x: a.x + clamp((h.x - a.x) * zoom, 72 - W / 2, W / 2 - 72) / zoom, y: a.y + clamp((h.y - a.y) * zoom, midY() - low, midY() - top) / zoom}; };
+const glance = q => { const [x, y] = onScreen(q.x, q.y); return x > 50 && x < W - 50 && y > 130 && y < H - PANEL - 40 ? aim : tuck(q, 150, H - PANEL - 60); }; // 이미 보이는 곳이면 화면을 옮기지 않는다
 // 화면이 지도 밖 허공으로 밀려나지 않게 묶는다. 가까이 볼수록 멀리까지 갈 수 있다
 const rein = p => { const x = Math.max(40, 392 - W / 2 / zoom), y = Math.max(46, 250 - (H - PANEL) / 2 / zoom); p.x = clamp(p.x, -x, x); p.y = clamp(p.y, -y, y); const k = Math.abs(p.x) / (TW * 3.3) + Math.abs(p.y) / (TH * 3.3); if (k > 1) { p.x /= k; p.y /= k; } return p; };
 // 죽은 이와 마을을 한 화면에: 본채를 가운데 두고 죽은 이가 들어올 만큼만 옮긴다. 위쪽에서는 소식 글이 방패를 덮으니 아래로 내린다
-const beheld = q => { const top = 184 + 78 * zoom, low = Math.max(top, H - PANEL - 60), seen = (o, e, t) => { const [x, y] = onScreen(o.x, o.y); return x > e && x < W - e && y > t && y < low; }; if (seen(q, 66, top) && seen(r.home, 66, 150)) return aim; const a = look(q), h = look(r.home); return {x: clamp((h.x - a.x) * zoom, 72 - W / 2, W / 2 - 72) / zoom + a.x, y: a.y + clamp((h.y - a.y) * zoom, midY() - low + 6, midY() - top - 6) / zoom}; };
+const beheld = q => { const top = 184 + 78 * zoom, low = Math.max(top, H - PANEL - 60), seen = (o, e, t) => { const [x, y] = onScreen(o.x, o.y); return x > e && x < W - e && y > t && y < low; }; if (seen(q, 66, top) && seen(r.home, 66, 150)) return aim; return tuck(q, top + 6, low - 6); };
 function look(q) { return {x: (q.x - q.y) * TW / 2, y: (q.x + q.y - HOME * 2) * TH / 2}; }
 // 턴을 넘기면 하루가 저물었다 밝는다
 function dusk() { if (night >= 1 && (gloam < .02 || scene)) return; const k = night < 1 ? Math.sin(night * Math.PI) : 0, m = Math.max(k, scene ? 0 : gloam * .8); c.globalCompositeOperation = 'multiply'; c.fillStyle = `rgb(${mix(255, 42, k) | 0},${mix(255, 50, k) | 0},${mix(255, 88, k) | 0})`; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over'; for (const q of r.t) if (q.b && q.b !== 'field' || q.site && r.work > 2) { const [x, y] = onScreen(q.x, q.y); const n = 'e_' + key(q); if (!img[n]) img[n] = lit(key(q)); if (!img[n]) continue; light(x + 4 * zoom, y + 12 * zoom, (q.b === 'hall' ? 62 : 40) * zoom, m * .26); c.save(); c.translate(x, y); c.scale(zoom, zoom); c.globalCompositeOperation = 'lighter'; c.globalAlpha = m * (.86 + .14 * Math.sin(clock * 9 + q.x * 5 + q.y * 3)); stamp(n, K); c.restore(); } }
