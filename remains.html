@@ -464,10 +464,11 @@ function route(ax, ay, bx, by, free) {
 	for (let i = 1; i < way.length - 1;) { const [a, b, z] = [way[i - 1], way[i], way[i + 1]]; if (stretch(...a, ...z, free) <= stretch(...a, ...b, free) + stretch(...b, ...z, free) + 1e-6) way.splice(i, 1); else i++; } return way.slice(1); // 쓸데없이 꺾이는 곳을 편다
 }
 const robed = p => { const n = guise(p); return p.woman || n === 1 || n === 10; };
+const HASTE = 2.1; // 새 자리로 보낸 첫걸음은 서두른다. 누른 순간 누가 가는지 보이게
 function tread(f, tx, ty, free, dt, map) { // 한 걸음. 닿으면 참
 	const goal = tx + ',' + ty; if (!f.way || f.goal !== goal || f.map !== map) { if (tread.due <= 0) { if (!f.way || f.goal !== goal) return false; } else { tread.due--; f.goal = goal; f.map = map; f.way = route(f.x, f.y, tx, ty, free); } }
-	const skirt = robed(f.p), pace = (skirt ? .4 : .52) * (f.load ? .85 : 1) * (.93 + folk.indexOf(f) % 4 * .05), [x, y] = f.way[0], dx = x - f.x, dy = y - f.y, d = Math.hypot(dx, dy), v = Math.min(d, dt * pace);
-	if (d > 1e-6) { f.x += dx / d * v; f.y += dy / d * v; f.step += v / (skirt ? .25 : .36); f.spin = (f.spin || 0) - dt; const to = heading(dx, dy), off = (to - (f.dir || 0) + 12) % 8 - 4; if (off && f.spin <= 0) { f.dir = ((f.dir || 0) + Math.sign(off) + 8) % 8; f.spin = .06; } } // 발은 간 만큼만 움직이고, 몸은 조금씩 돌린다
+	const skirt = robed(f.p), pace = (skirt ? .4 : .52) * (f.load ? .85 : 1) * (.93 + folk.indexOf(f) % 4 * .05) * (f.haste ? HASTE : 1), [x, y] = f.way[0], dx = x - f.x, dy = y - f.y, d = Math.hypot(dx, dy), v = Math.min(d, dt * pace);
+	if (d > 1e-6) { f.x += dx / d * v; f.y += dy / d * v; f.step += v / (skirt ? .25 : .36) / (f.haste ? 1.35 : 1); f.spin = (f.spin || 0) - dt * (f.haste ? 3 : 1); const to = heading(dx, dy), off = (to - (f.dir || 0) + 12) % 8 - 4; if (off && f.spin <= 0) { f.dir = ((f.dir || 0) + Math.sign(off) + 8) % 8; f.spin = .06; } } // 발은 간 만큼만 움직이고, 몸은 조금씩 돌린다
 	if (d - v < .02) { f.way.shift(); if (!f.way.length) { f.way = null; return true; } } return false;
 }
 const settle = (f, face) => { f.face = face; f.dir = face > 0 ? 0 : 2; };
@@ -501,13 +502,13 @@ function live(dt) { labour(dt); knell(dt); gloam = clamp(gloam + (((r.foe || fal
 		if (triumph()) { flockTo(f, n, dt); return; }
 		if (f.fresh) { f.fresh -= dt; if (f.fresh > 0 && !f.p.at && !scene) { f.fade = 0; return; } fledge(f); }
 		const q = f.p.at; f.fade = Math.min(1, f.fade + dt * 2); if (acclaim && acclaim.r === r && acclaim.t > 0 && !scene && !f.ward && !f.raise) { hail(f, n); return; } if (f.do === 'hail') { f.do = q ? 'go' : 'home'; f.to = q; }
-		if (flinch(f, n, dt)) return; if (q !== f.to) { f.nook = null; f.to = q; f.do = q ? 'go' : 'home'; f.load = false; f.way = null; }
+		if (flinch(f, n, dt)) return; if (q !== f.to) { f.nook = null; f.haste = !!q && !scene; f.spin = 0; f.to = q; f.do = q ? 'go' : 'home'; f.load = false; f.way = null; }
 		const foe = r.phase === 'play' && r.foe && q && r.far(q, r.foe.c) === 1 ? r.foe.c : fallen && fallen.hit && q && f.ward && r.far(q, f.ward) === 1 && Math.hypot(f.ward.x - fallen.x, f.ward.y - fallen.y) < .8 ? f.ward /* 다 스러질 때까지 횃불을 겨누고 지켜본다 */ : null; f.strike = Math.max(0, (f.strike || 0) - dt); if (!f.strike && (f.ward || null) !== foe) { f.ward = foe; if (q) { f.do = 'go'; f.load = false; f.way = null; } } // 죽은 이가 곁에 오면 일을 놓고 그쪽 끝에 선다
 		const side = q ? sideOf(q) : 1; if (q && f.side !== side) { f.side = side; if (f.do === 'work') { f.do = 'go'; f.way = null; } } const spot = (a, d) => { const u = Math.cos(a), w = Math.sin(a), k = d / Math.max(Math.abs(u), Math.abs(w)); return [HOME + u * k, HOME + w * k]; }, rest = spot(n * 1.3 + .5, .54); // 쉬는 자리는 성의 네모난 가장자리. 옆집을 밟지 않는다
 		if (f.do === 'build') { const o = f.raise; f.fade = Math.min(1, f.fade + dt * 4); f.job = o.m === 'stone' ? 'stone' : 'wood'; f.t += dt; if (o.t < DONE) f.step = Math.max(.3, 3.74 + (o.t - STROKE[2]) / (STROKE[1] - STROKE[0])); else { f.step = .1; if (f.t > DONE + .7) { f.do = 'home'; f.raise = null; f.way = null; f.t = 0; } } return; } // 망치가 닿는 때와 한 단 오르는 때가 같다
 		if (f.do === 'go' || f.do === 'home') {
 			const [tx, ty] = f.do === 'go' && q ? f.ward ? footing(f) : bench(q, side) : rest;
-			if (tread(f, tx, ty, q, dt, map)) { if (f.do === 'home' && f.load) { f.load = false; fx.push({t: 0, x: f.x, y: f.y, icon: f.job}); } f.do = f.do === 'home' ? q ? 'go' : 'idle' : 'work'; f.t = 0; if (f.do !== 'go') settle(f, f.do === 'work' ? side : n % 2 ? 1 : -1); f.wait = rnd(2, 6); }
+			if (tread(f, tx, ty, q, dt, map)) { if (f.do === 'home' && f.load) { f.load = false; fx.push({t: 0, x: f.x, y: f.y, icon: f.job}); } f.do = f.do === 'home' ? q ? 'go' : 'idle' : 'work'; f.haste = false; f.t = 0; if (f.do !== 'go') settle(f, f.do === 'work' ? side : n % 2 ? 1 : -1); f.wait = rnd(2, 6); }
 		} else if (f.do === 'work' && f.ward) { if (!f.strike && r.foe && r.foe.c === f.ward) { const [a, b] = footing(f); if (Math.hypot(a - f.x, b - f.y) > .12) { f.do = 'go'; f.way = null; return; } } // 연장을 치켜들고 버틴다. 잠재울 때 내리친다
 			f.job = 'wood'; settle(f, f.ward.x - f.ward.y > q.x - q.y ? 1 : -1); f.step = f.strike ? .5 + .45 * (1 - Math.min(1, f.strike / BLOW)) : .45 + .06 * Math.sin(clock * 2 + n * 2);
 		} else if (f.do === 'work') {
