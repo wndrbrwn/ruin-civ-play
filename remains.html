@@ -911,9 +911,12 @@ function lesson() {
 		const wet = q => flood.includes(q) && r.worker(q), q = close(wet); if (sel && wet(sel)) return {card: 'back', s: 'Call them back'}; if (q && !sel) return {q, s: `${r.worker(q).name} will drown. Tap here`}; }
 	if (r.nation > 1 && r.foe) { // 죽은 이를 처음 막을 때까지, 사람을 세울 두 자리를 차례로 가리킨다. 죽은 이가 디딜 칸은 나중이다
 		if (r.rest || book.laid && !dire()) return walls(); /* 막아 본 뒤에는 누가 죽게 될 때만. 급하지 않으면 죽은 이가 있어도 성당은 올린다 */
-		const by = q => r.far(q, r.foe.c) === 1 && r.job(q) && !r.worker(q) && !flood.includes(q), path = r.step(); /* 곧 잠길 칸에는 세우지 않는다. 물이 사람을 데려간다 */ if (r.t.filter(q => by(q) && seen(q)).length < 2 - r.guard()) return null;
+		const by = q => r.far(q, r.foe.c) === 1 && r.job(q) && !r.worker(q) && !flood.includes(q), path = r.step(); /* 곧 잠길 칸에는 세우지 않는다. 물이 사람을 데려간다 */ const cramped = () => { // 둘이 막아설 자리가 없으면, 돌이 될 때는 돌로 누르게 하고, 안 되면 길목에 선 사람을 빼게 한다
+			if (!dire()) return walls(); const F = r.foe.c, w = r.weight(); if (w && w.can && seen(F)) return sel === F ? {card: 'pin', s: 'Stone holds the dead'} : sel ? null : {q: F, s: 'No room to stand. Tap the dead'};
+			const p = path && path !== r.home && r.worker(path); return !p || !seen(path) ? null : sel === path ? {card: 'back', s: 'Call them back'} : sel ? null : {q: path, s: `The dead come for ${p.name}. Tap here`}; };
+		if (r.t.filter(q => by(q) && seen(q)).length < 2 - r.guard()) return cramped();
 		if (free + r.guard() < 2) { const far = q => r.worker(q) && r.far(q, r.foe.c) !== 1; if (!dire()) return null; if (sel) return far(sel) ? {card: 'back', s: 'Call them back'} : null; // 모두 일하는데 죽은 이가 코앞이면, 벌이가 적은 사람부터 불러들이게 한다
-			const q = r.t.filter(q => far(q) && seen(q)).sort((a, b) => r.yield(a, r.worker(a)) - r.yield(b, r.worker(b)))[0]; return q ? {q, s: `The dead are close. Tap ${r.worker(q).name}`} : null; }
+			const q = r.t.filter(q => far(q) && seen(q)).sort((a, b) => r.yield(a, r.worker(a)) - r.yield(b, r.worker(b)))[0]; return q ? {q, s: `The dead are close. Tap ${r.worker(q).name}`} : cramped(); }
 		if (sel) return by(sel) ? {card: 'send', s: 'Send someone'} : null;
 		const q = close(q => by(q) && q !== path) || close(by); return q ? {q, s: r.guard() ? 'One more here' : 'Hold the dead. Tap here'} : null; }
 	if (r.nation > 2) return walls() || waits();
