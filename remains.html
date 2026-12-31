@@ -910,9 +910,10 @@ function lesson() {
 		const wet = q => flood.includes(q) && r.worker(q), q = close(wet); if (sel && wet(sel)) return {card: 'back', s: 'Call them back'}; if (q && !sel) return {q, s: `${r.worker(q).name} will drown. Tap here`}; }
 	if (r.nation > 1 && r.foe) { // 죽은 이를 처음 막을 때까지, 사람을 세울 두 자리를 차례로 가리킨다. 죽은 이가 디딜 칸은 나중이다
 		if (r.rest || book.laid && !dire()) return null; /* 막아 본 뒤에는 누가 죽게 될 때만 */
+		const by = q => r.far(q, r.foe.c) === 1 && r.job(q) && !r.worker(q) && !flood.includes(q), path = r.step(); /* 곧 잠길 칸에는 세우지 않는다. 물이 사람을 데려간다 */ if (r.t.filter(q => by(q) && seen(q)).length < 2 - r.guard()) return null;
 		if (free + r.guard() < 2) { const far = q => r.worker(q) && r.far(q, r.foe.c) !== 1; if (!dire()) return null; if (sel) return far(sel) ? {card: 'back', s: 'Call them back'} : null; // 모두 일하는데 죽은 이가 코앞이면, 벌이가 적은 사람부터 불러들이게 한다
 			const q = r.t.filter(q => far(q) && seen(q)).sort((a, b) => r.yield(a, r.worker(a)) - r.yield(b, r.worker(b)))[0]; return q ? {q, s: `The dead are close. Tap ${r.worker(q).name}`} : null; }
-		const by = q => r.far(q, r.foe.c) === 1 && r.job(q) && !r.worker(q), path = r.step(); if (sel) return by(sel) ? {card: 'send', s: 'Send someone'} : null;
+		if (sel) return by(sel) ? {card: 'send', s: 'Send someone'} : null;
 		const q = close(q => by(q) && q !== path) || close(by); return q ? {q, s: r.guard() ? 'One more here' : 'Hold the dead. Tap here'} : null; }
 	if (r.nation > 2) return walls() || waits();
 	if (r.nation === 2) { // 처음으로 돌아온 나라: 앞 나라가 남긴 폐허를 되살리는 법을 한 번 가리킨다
