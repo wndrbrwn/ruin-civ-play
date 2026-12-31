@@ -600,7 +600,9 @@ function wagon() { const s = img.cart, a = wain; if (!ready(s) || a.fade <= 0) r
 
 // ---- 세상
 const flakes = Array.from({length: 150}, () => [Math.random(), Math.random(), Math.random()]);
-const key = q => q.site ? 'work' + r.work : q.b === 'hall' ? ['hall0', 'hall', 'hall2'][Math.min(2, r.age)] : q.b === 'field' ? 'field' : q.b ? q.b + (q.great ? '_g' : (q.m === 'stone' ? '_s' : '_w') + (q.b === 'house' ? ['', 2, 3][(q.x + q.y * 2) % 3] : '')) : q.ruin ? q.ruin + '_r' : q.g === 'forest' || q.g === 'mountain' ? q.g + ['', 5, 2, 6, 3, 4][q.r * 10 % 1 * 6 | 0] : q.g === 'grass' ? q.r < .75 ? 'bits' + (1 + (q.r * 4 | 0)) : q.r < .83 ? 'omen1' : q.r < .9 ? 'omen2' : null : null;
+// 숲과 산의 모양. 사람이 일하던 자리(5, 6)는 지도에 종류마다 하나뿐이고, 이웃한 칸은 늘 서로 다른 모양이다
+const breeds = new WeakMap(), breed = q => { const was = breeds.get(q); if (was && was[0] === q.g) return was[1]; const raw = z => [0, 5, 0, 6, 0, 0][z.r * 10 % 1 * 6 | 0], n = raw(q), l = n && r.t.includes(q) && r.t.find(z => z.g === q.g && !z.site && raw(z) === n) !== q, s = n && !l ? n : ['', 2, 3, 4][(q.x + q.y * 2) % 4]; breeds.set(q, [q.g, s]); return s; };
+const key = q => q.site ? 'work' + r.work : q.b === 'hall' ? ['hall0', 'hall', 'hall2'][Math.min(2, r.age)] : q.b === 'field' ? 'field' : q.b ? q.b + (q.great ? '_g' : (q.m === 'stone' ? '_s' : '_w') + (q.b === 'house' ? ['', 2, 3][(q.x + q.y * 2) % 3] : '')) : q.ruin ? q.ruin + '_r' : q.g === 'forest' || q.g === 'mountain' ? q.g + breed(q) : q.g === 'grass' ? q.r < .75 ? 'bits' + (1 + (q.r * 4 | 0)) : q.r < .83 ? 'omen1' : q.r < .9 ? 'omen2' : null : null;
 // 고른 땅에 친 새끼줄과 말뚝. 두 점 크기로 끊어 그리고, 선 것이 있으면 뒤쪽 줄은 그 뒤로 숨는다
 // 줄의 점이 앞에 선 사람의 몸에 걸리는가. 걸리면 찍지 않아 줄이 사람 뒤로 지나간다
 const athwart = (l, u, h) => l.some(([x, y]) => h < y - 1 && h > y - 31 && Math.abs(u - x) < (h < y - 22 ? 5 : 7.5));
