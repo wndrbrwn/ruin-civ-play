@@ -803,7 +803,10 @@ function lesson() {
 	}
 	if (hint === 1) return {end: 1, s: 'Everyone works. End the turn'};
 	if (hint === 2) { const field = q => r.builds(q).some(o => o.b === 'field' && o.can); if (sel && field(sel)) return {card: 'field', s: 'A field feeds more. Pay in wood'}; const q = close(q => field(q) && r.worker(q)) || close(field); return q ? {q, s: 'Now build. Tap the meadow'} : null; }
-	const beat = book.goal || 0; if (beat < 2 && r.turn > 1 && !r.winter && !sel) return beat ? {beat, s: 'Here the realm falls. Only stone remains'} : {beat, s: 'Snow comes here. Save food and wood'}; return null;
+	const beat = book.goal || 0; if (beat < 2 && r.turn > 1 && !r.winter && !sel) return beat ? {beat, s: 'Here the realm falls. Only stone remains'} : {beat, s: 'Snow comes here. Save food and wood'};
+	if (beat === 2 && free && r.turn > 1 && !r.winter && !r.t.some(q => r.job(q) === 'stone' && r.worker(q))) { // 돌만 남는다고 했으니, 노는 사람이 생기면 돌 캐는 곳을 한 번 가리킨다
+		if (sel) return r.job(sel) === 'stone' ? {card: 'send', s: 'Send someone'} : null; const q = close(q => r.job(q) === 'stone' && !r.worker(q)); return q ? {q, s: 'Rock gives stone. Tap it'} : null; }
+	return null;
 }
 let beatAt = 0, beatOn = null;
 function coach() {
