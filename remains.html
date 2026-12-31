@@ -570,9 +570,11 @@ function wagon() { const s = img.cart, a = wain; if (!ready(s) || a.fade <= 0) r
 const flakes = Array.from({length: 150}, () => [Math.random(), Math.random(), Math.random()]);
 const key = q => q.site ? 'work' + r.work : q.b === 'hall' ? ['hall0', 'hall', 'hall2'][Math.min(2, r.age)] : q.b === 'field' ? 'field' : q.b ? q.b + (q.great ? '_g' : (q.m === 'stone' ? '_s' : '_w') + (q.b === 'house' ? ['', 2, 3][(q.x + q.y * 2) % 3] : '')) : q.ruin ? q.ruin + '_r' : q.g === 'forest' || q.g === 'mountain' ? q.g + ['', 5, 2, 6, 3, 4][q.r * 10 % 1 * 6 | 0] : q.g === 'grass' ? q.r < .75 ? 'bits' + (1 + (q.r * 4 | 0)) : q.r < .83 ? 'omen1' : q.r < .9 ? 'omen2' : null : null;
 // 고른 땅에 친 새끼줄과 말뚝. 두 점 크기로 끊어 그리고, 선 것이 있으면 뒤쪽 줄은 그 뒤로 숨는다
+// 줄의 점이 앞에 선 사람의 몸에 걸리는가. 걸리면 찍지 않아 줄이 사람 뒤로 지나간다
+const athwart = (l, u, h) => l.some(([x, y]) => h < y - 1 && h > y - 31 && Math.abs(u - x) < (h < y - 22 ? 5 : 7.5));
 function ring(q, col, w = 2, z = .92) { // 땅에 뿌린 횟가루 줄. 가늘고 거칠고 군데군데 끊긴다. 매끈한 타원은 쓰지 않는다
-	const [x, y] = pos(q), a = TW / 2 * z * .78, b = TH / 2 * z * .78, n = Math.round(a * 4.2), tall = q.b && q.b !== 'field' || q.g === 'mountain' || q.g === 'forest', keep = c.globalAlpha, seed = q.x * 13 + q.y * 7;
-	for (const dark of [1, 0]) { c.fillStyle = dark ? 'rgba(9,7,4,.5)' : col; for (let i = 0; i < n; i++) { const k = i / n * Math.PI * 2, s = noise(i * .21 + seed, 3), t = noise(i * .9 + seed, 40); if (tall && Math.sin(k) < -.12 || s < .24) continue; const d = (t - .5) * 2.4, u = x + Math.cos(k) * (a + d), h = y + Math.sin(k) * (b + d * .55), l = w * (.45 + s * .55); c.globalAlpha = keep * clamp(.35 + s * 1.1); c.fillRect(u - l / 2, h - l / 2 + (dark ? 1.3 : 0), l + (dark ? .8 : 0), l * .8); } }
+	const [x, y] = pos(q), a = TW / 2 * z * .78, b = TH / 2 * z * .78, n = Math.round(a * 4.2), tall = q.b && q.b !== 'field' || q.g === 'mountain' || q.g === 'forest', keep = c.globalAlpha, seed = q.x * 13 + q.y * 7, men = scene ? [] : folk.filter(f => f.fade > .5 && Math.hypot(f.x - q.x, f.y - q.y) < 1.8).map(f => place(f.x, f.y));
+	for (const dark of [1, 0]) { c.fillStyle = dark ? 'rgba(9,7,4,.5)' : col; for (let i = 0; i < n; i++) { const k = i / n * Math.PI * 2, s = noise(i * .21 + seed, 3), t = noise(i * .9 + seed, 40); if (tall && Math.sin(k) < -.12 || s < .24) continue; const d = (t - .5) * 2.4, u = x + Math.cos(k) * (a + d), h = y + Math.sin(k) * (b + d * .55), l = w * (.45 + s * .55); if (athwart(men, u, h)) continue; c.globalAlpha = keep * clamp(.35 + s * 1.1); c.fillRect(u - l / 2, h - l / 2 + (dark ? 1.3 : 0), l + (dark ? .8 : 0), l * .8); } }
 	c.globalAlpha = keep;
 }
 // 마을의 불빛이 닿는 곳만 제 색이고 멀어질수록 어둡다. 일하는 사람 곁과 고른 칸도 밝다
