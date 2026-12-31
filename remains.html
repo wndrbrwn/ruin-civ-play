@@ -904,13 +904,16 @@ function lesson() {
 	const walls = () => { // 성당의 다음 층을 올리고도 땔나무가 남으면 옛 터를 가리킨다. 터가 화면 밖이면 가장자리에 걸린 판을 가리킨다
 		const q = r.site, t = r.cost(); if (!q || q.pop > 0 || dire() || !r.canRaise() || r.store.wood - t.wood < r.people.length * 3) return null; if (sel) return sel === q ? {card: 'site', s: 'Raise it. It will outlive you'} : null;
 		return seen(q) ? {q, s: 'Older than you. Tap it'} : signpost.at ? {post: 1, s: 'Older than you. Tap it'} : null; };
+	const sows = () => { // 일손을 다 놓고도(셋째 턴부터) 끝까지 먹기에 모자라면, 나무가 남을 때 물이 오지 않을 풀밭을 밭으로 바꾸게 한다
+		if (r.nation < 2 || r.turn < 3 || r.winter || dire() || r.frost - r.turn < 3 || r.store.food + (r.gather().food - r.people.length) * (r.last - r.turn) >= 0) return null; const field = q => !flood.includes(q) && !r.near(q).some(p => r.sea(p) || flood.includes(p)) && !(r.foe && r.far(q, r.foe.c) < 2) && r.builds(q).some(o => o.b === 'field' && o.can && r.store.wood - o.cost >= r.people.length * 2);
+		if (sel) return field(sel) ? {card: 'field', s: 'A field feeds more. Pay in wood'} : null; const q = close(q => field(q) && r.worker(q)) || free && close(field); return q ? {q, s: 'Food runs short. Tap the meadow'} : null; };
 	const waits = () => { // 한 턴을 꼬박 논 사람이 있으면 지금 모자란 것을 가리킨다
 		if (!free || r.turn <= loafed + 1) return null; const l = r.gather().food < r.people.length + 1 ? ['food', 'stone', 'wood'] : ['stone', 'food', 'wood']; if (sel) return sel !== r.home && r.job(sel) && r.job(sel) !== 'wake' && !r.worker(sel) ? {card: 'send', s: 'Send someone'} : null;
 		for (const dry of r.nation > 1 ? [1, 0] : [0]) for (const j of l) { const q = close(q => r.job(q) === j && !r.worker(q) && r.yield(q) > 0 && !flood.includes(q) && !(dry && q.g !== 'mountain' && r.near(q).some(p => r.sea(p) || flood.includes(p)))); /* 물가는 곧 잠기니 마른 땅부터 */ if (q) return {q, s: `${r.idle()[0].name} has no work. Tap here`}; } return null; };
 	if (r.nation > 1 && !dire()) { // 한 번 이길 때까지, 다음 턴에 물에 잠길 자리에 사람이 있으면, 그 사람을 빼는 것부터 가리킨다
 		const wet = q => flood.includes(q) && r.worker(q), q = close(wet); if (sel && wet(sel)) return {card: 'back', s: 'Call them back'}; if (q && !sel) return {q, s: `${r.worker(q).name} will drown. Tap here`}; }
 	if (r.nation > 1 && r.foe) { // 죽은 이를 처음 막을 때까지, 사람을 세울 두 자리를 차례로 가리킨다. 죽은 이가 디딜 칸은 나중이다
-		if (r.rest || book.laid && !dire()) return walls(); /* 막아 본 뒤에는 누가 죽게 될 때만. 급하지 않으면 죽은 이가 있어도 성당은 올린다 */
+		if (r.rest || book.laid && !dire()) return sows() || walls(); /* 막아 본 뒤에는 누가 죽게 될 때만. 급하지 않으면 죽은 이가 있어도 성당은 올린다 */
 		const by = q => r.far(q, r.foe.c) === 1 && r.job(q) && !r.worker(q) && !flood.includes(q), path = r.step(); /* 곧 잠길 칸에는 세우지 않는다. 물이 사람을 데려간다 */ const cramped = () => { // 둘이 막아설 자리가 없으면, 돌이 될 때는 돌로 누르게 하고, 안 되면 길목에 선 사람을 빼게 한다
 			if (!dire()) return walls(); const F = r.foe.c, w = r.weight(); if (w && w.can && seen(F)) return sel === F ? {card: 'pin', s: 'Stone holds the dead'} : sel ? null : {q: F, s: 'No room to stand. Tap the dead'};
 			const p = path && path !== r.home && r.worker(path); return !p || !seen(path) ? null : sel === path ? {card: 'back', s: 'Call them back'} : sel ? null : {q: path, s: `The dead come for ${p.name}. Tap here`}; };
@@ -919,10 +922,10 @@ function lesson() {
 			const q = r.t.filter(q => far(q) && seen(q)).sort((a, b) => r.yield(a, r.worker(a)) - r.yield(b, r.worker(b)))[0]; return q ? {q, s: `The dead are close. Tap ${r.worker(q).name}`} : cramped(); }
 		if (sel) return by(sel) ? {card: 'send', s: 'Send someone'} : null;
 		const q = close(q => by(q) && q !== path) || close(by); return q ? {q, s: r.guard() ? 'One more here' : 'Hold the dead. Tap here'} : null; }
-	if (r.nation > 2) return walls() || waits();
+	if (r.nation > 2) return sows() || walls() || waits();
 	if (r.nation === 2) { // 처음으로 돌아온 나라: 앞 나라가 남긴 폐허를 되살리는 법을 한 번 가리킨다
-		if (book.raised) return walls() || waits(); if (!free || r.t.some(q => q.ruin && r.worker(q))) return walls(); if (sel && sel.ruin && r.job(sel) === 'wake') return {card: 'send', s: 'Send someone'};
-		const q = close(q => q.ruin && r.job(q) === 'wake'); return q && !sel ? {q, s: 'You left this. Tap it'} : walls() || waits(); /* 되살릴 것이 없으면 다음 안내로 */ }
+		if (book.raised) return sows() || walls() || waits(); if (!free || r.t.some(q => q.ruin && r.worker(q))) return walls(); if (sel && sel.ruin && r.job(sel) === 'wake') return {card: 'send', s: 'Send someone'};
+		const q = close(q => q.ruin && r.job(q) === 'wake'); return q && !sel ? {q, s: 'You left this. Tap it'} : sows() || walls() || waits(); /* 되살릴 것이 없으면 다음 안내로 */ }
 	if (hint === 0) {
 		if (sel && free && r.job(sel) && !r.worker(sel)) return {card: 'send', s: 'Send someone'};
 		const open = j => close(q => r.job(q) === j && !r.worker(q)), q = free && (open(sent % 2 ? 'food' : 'wood') || open('food') || open('wood') || open('stone')); if (!q) return {end: 1, s: 'End the turn'};
@@ -939,7 +942,7 @@ function lesson() {
 		if (sel && sel !== r.home) return r.job(sel) === 'stone' ? {card: 'send', s: 'Send someone'} : null; const q = close(q => r.job(q) === 'stone' && !r.worker(q)); return q ? {q, s: 'Rock gives stone. Tap it'} : null; }
 	if (beat === 2 && !r.age && !r.winter && r.canAge() && r.store.food >= r.toll().food + r.people.length * 2 && r.t.some(q => q !== r.home && q.b && q.m === 'stone')) // 돌집을 지어 본 뒤, 첫 새 시대를 열 수 있으면 본채를 가리킨다
 		return sel === r.home ? {card: 'age', s: 'Your hall grows, and you choose a law'} : sel || !seen(r.home) ? null : {q: r.home, s: 'A new age waits. Tap your hall'};
-	return beat === 2 ? r.age && walls() || waits() : null;
+	return beat === 2 ? r.age && sows() || walls() || waits() : null;
 }
 let beatAt = 0, beatOn = null;
 function coach() {
