@@ -822,7 +822,15 @@ function signpost() {
 	if (ready(img.i_arrow)) { const side = Math.abs(x - px) >= Math.abs(y - py), d = 40, ax = px, ay = side ? py - s / 2 - 16 : py + (y > py ? s / 2 + 18 : -s / 2 - 18); c.save(); c.translate(ax + (side ? k * Math.sign(x - px) : 0), ay + (side ? 0 : k)); c.rotate(side ? (x > px ? -Math.PI / 2 : Math.PI / 2) : y > py ? 0 : Math.PI); c.drawImage(img.i_arrow, -d / 2, -d / 2, d, d); c.restore(); }
 	button(px - s / 2, py - s / 2 - 30, s, s + 34, () => { sound('tap'); aim = look(q); strayed = true; sel = q; });
 }
-function flag(x, y, z) { const u = 1.5 * z; c.fillStyle = '#1a120b'; c.fillRect(x - u, y - 20 * u, u * 2, 20 * u); c.fillStyle = '#7a5c38'; c.fillRect(x - u * .5, y - 20 * u, u, 20 * u); c.fillStyle = '#d6a94e'; c.fillRect(x - u, y - 21.5 * u, u * 2, u * 1.5); for (let i = 0; i < 14; i++) { const w = Math.sin(clock * 5 - i * .55) * i * .13, k = Math.cos(clock * 5 - i * .55) * .5 + .5, cut = Math.max(0, i - 9) * .8, a = x + u * (1 + i), b = y + u * (w - 19); c.fillStyle = k > .55 ? '#9c2f28' : '#74201c'; c.fillRect(a, b, u + .3, u * (5 - cut)); c.fillStyle = k > .55 ? '#cdbb92' : '#9c8c69'; c.fillRect(a, b + u * (5 + cut), u + .3, u * (4 - cut)); } }
+function flag(x, y, z) { const u = 1.5 * z, top = y - 20 * u; // 삼베 천이 장대에서 펄럭인다. 끝은 갈라지고 해졌다
+	const g = c.createLinearGradient(x - u * .8, 0, x + u * .8, 0); g.addColorStop(0, '#8a6a42'); g.addColorStop(.45, '#5d4327'); g.addColorStop(1, '#1d140c'); c.fillStyle = g; c.beginPath(); c.moveTo(x - u * .75, y); c.lineTo(x - u * .5, top - u * .6); c.lineTo(x + u * .5, top - u * .6); c.lineTo(x + u * .75, y); c.fill();
+	c.fillStyle = '#6d6a63'; c.beginPath(); c.moveTo(x - u * .62, top - u * .5); c.lineTo(x, top - u * 2.6); c.lineTo(x + u * .62, top - u * .5); c.fill();
+	const L = 14, wave = i => (Math.sin(clock * 5 - i * .55) * .13 + Math.sin(clock * 3.1 - i * .27) * .06) * i + i * i * .008, step = .34;
+	for (let i = 0; i < L; i += step) { const n = noise(Math.round(i / step) * 1.7, 63), slope = (wave(i + .3) - wave(i - .3)) / .6, lit = clamp(.62 - slope * 1.1 + (n - .5) * .16), fray = i > 12 ? (n - .3) * 1.1 : 0, cut = Math.max(0, i - 8.6) * .82, a = x + u * (.5 + i), b = top + u * (.7 + wave(i)), hi = 4.5 - cut - fray, lo = 4.5 + cut + fray, w = u * step + .25;
+		const red = `rgb(${84 + 84 * lit | 0},${20 + 30 * lit | 0},${17 + 25 * lit | 0})`, pale = `rgb(${104 + 104 * lit | 0},${92 + 94 * lit | 0},${66 + 74 * lit | 0})`;
+		if (hi > 0) { c.fillStyle = red; c.fillRect(a, b, w, u * hi); } if (lo < 9) { c.fillStyle = pale; c.fillRect(a, b + u * lo, w, u * (9 - lo)); }
+		c.fillStyle = 'rgba(20,10,6,.4)'; if (hi > 0) c.fillRect(a, b, w, u * .22); if (lo < 9) c.fillRect(a, b + u * 8.78, w, u * .22); }
+	c.fillStyle = 'rgba(16,9,5,.55)'; for (const k of [.9, 8.4]) c.fillRect(x - u * .8, top + u * k, u * 1.9, u * .5); }
 // 성 옆에 쌓인 살림. 창고의 수가 늘면 더미가 자라고, 다 쓰면 사라진다
 const HEAPS = ['wood', 'food', 'stone'], pileOf = n => n < 6 ? 0 : n < 25 ? 1 : n < 55 ? 2 : 3; let heapOf = null, heapMap = 0, heapAt = [];
 function heaps() { // 성 둘레에서 나무와 집에 가리지 않는 자리 셋을 고른다. 땅이 바뀌면 다시 고른다
